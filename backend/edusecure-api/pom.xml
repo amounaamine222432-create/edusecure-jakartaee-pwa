@@ -47,6 +47,12 @@
             <artifactId>edusecure-crypto</artifactId>
             <version>${project.version}</version>
         </dependency>
+
+        <dependency>
+            <groupId>tn.supcom.edusecure</groupId>
+            <artifactId>edusecure-security</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 
 </project>

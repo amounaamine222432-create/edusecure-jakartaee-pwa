@@ -1,7 +1,6 @@
 
 package tn.supcom.edusecure.api;
 
-import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 
 import jakarta.json.Json;
@@ -11,9 +10,11 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Context;
 
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.SecurityContext;
 
 import java.util.Base64;
 import java.util.UUID;
@@ -35,7 +36,8 @@ public class DocumentResource {
      */
     @POST
     @RolesAllowed("ISSUER")
-    public Response issue(JsonObject body) {
+    public Response issue(JsonObject body,
+                          @Context SecurityContext securityContext) {
 
         try {
             if (body == null) {
@@ -48,7 +50,7 @@ public class DocumentResource {
             byte[] content = decode(encoded);
 
             DocumentService.DocumentRecord result =
-                    SERVICE.issue(filename, content);
+                    SERVICE.issue(filename, content, currentUserId(securityContext));
 
             JsonObject response = Json.createObjectBuilder()
                     .add("id", result.id().toString())
@@ -79,8 +81,9 @@ public class DocumentResource {
      */
     @POST
     @Path("/verify")
-    @PermitAll
-    public Response verify(JsonObject body) {
+    @RolesAllowed({"ADMIN", "ISSUER", "TEACHER", "STUDENT"})
+    public Response verify(JsonObject body,
+                           @Context SecurityContext securityContext) {
 
         try {
             if (body == null) {
@@ -96,7 +99,11 @@ public class DocumentResource {
             );
 
             DocumentService.VerificationStatus result =
-                    SERVICE.verify(id, content);
+                    SERVICE.verify(
+                            id,
+                            content,
+                            currentUserId(securityContext),
+                            securityContext.isUserInRole("ADMIN"));
 
             if (result == DocumentService.VerificationStatus.NOT_FOUND) {
                 return error(404, "Document not found");
@@ -150,5 +157,13 @@ public class DocumentResource {
         return Response.status(status)
                 .entity(response)
                 .build();
+    }
+
+    private static UUID currentUserId(SecurityContext securityContext) {
+        if (securityContext.getUserPrincipal() == null) {
+            throw new IllegalArgumentException("Authenticated user is required");
+        }
+        return UUID.fromString(
+                securityContext.getUserPrincipal().getName());
     }
 }

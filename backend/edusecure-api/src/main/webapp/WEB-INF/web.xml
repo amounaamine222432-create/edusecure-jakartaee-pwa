@@ -23,12 +23,6 @@
 
     </security-constraint>
 
-    <!-- BASIC authentication for local development. -->
-    <login-config>
-        <auth-method>BASIC</auth-method>
-        <realm-name>ApplicationRealm</realm-name>
-    </login-config>
-
     <!-- Role authorized to issue documents. -->
     <security-role>
         <role-name>ISSUER</role-name>
