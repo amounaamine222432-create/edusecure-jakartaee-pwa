@@ -33,7 +33,7 @@ class RestSecurityArchitectureTest {
         );
 
         assertTrue(Files.isDirectory(classDir),
-                "Le dossier des classes REST est absent");
+                "REST classes directory is missing");
 
         try (Stream<java.nio.file.Path> files =
                      Files.walk(classDir)) {
@@ -78,10 +78,10 @@ class RestSecurityArchitectureTest {
         }
 
         assertTrue(endpointCount > 0,
-                "Aucun endpoint REST détecté");
+                "No REST endpoints detected");
 
         assertTrue(unsecured.isEmpty(),
-                "Endpoints REST sans annotation de sécurité : "
+                "REST endpoints without a security annotation: "
                         + unsecured);
     }
 

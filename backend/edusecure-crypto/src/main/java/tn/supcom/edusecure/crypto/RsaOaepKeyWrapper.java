@@ -13,7 +13,7 @@ import java.security.spec.MGF1ParameterSpec;
 import java.util.Arrays;
 import java.util.Objects;
 
-/** Encapsulation de cles AES par RSA-OAEP SHA-256 / MGF1-SHA-256. */
+/** Wraps AES keys using RSA-OAEP SHA-256 / MGF1-SHA-256. */
 public final class RsaOaepKeyWrapper {
 
     private static final String TRANSFORMATION = "RSA/ECB/OAEPPadding";
@@ -41,7 +41,7 @@ public final class RsaOaepKeyWrapper {
     public WrappedAesKey wrap(SecretKey aesKey) {
         requireAes256(aesKey);
         PublicKey publicKey = requireRsaKey(
-                publicKeyResolver.resolve(activeRecipientKeyId), "publique");
+                publicKeyResolver.resolve(activeRecipientKeyId), "public");
 
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
@@ -52,7 +52,7 @@ public final class RsaOaepKeyWrapper {
                     cipher.doFinal(aesKey.getEncoded()));
         } catch (GeneralSecurityException exception) {
             throw new CryptoOperationException(
-                    "Echec de l'encapsulation RSA-OAEP", exception);
+                    "RSA-OAEP key wrapping failed", exception);
         }
     }
 
@@ -60,7 +60,7 @@ public final class RsaOaepKeyWrapper {
         Objects.requireNonNull(wrappedAesKey, "wrappedAesKey");
         PrivateKey privateKey = requireRsaKey(
                 privateKeyResolver.resolve(wrappedAesKey.recipientKeyId()),
-                "privee");
+                "private");
         byte[] keyBytes = null;
 
         try {
@@ -69,12 +69,12 @@ public final class RsaOaepKeyWrapper {
             keyBytes = cipher.doFinal(wrappedAesKey.wrappedKey());
             if (keyBytes.length != 32) {
                 throw new CryptoOperationException(
-                        "La cle recuperee n'est pas une cle AES-256");
+                        "The recovered key is not an AES-256 key");
             }
             return new SecretKeySpec(keyBytes, "AES");
         } catch (GeneralSecurityException exception) {
             throw new CryptoOperationException(
-                    "Echec de la decapsulation RSA-OAEP", exception);
+                    "RSA-OAEP key unwrapping failed", exception);
         } finally {
             if (keyBytes != null) {
                 Arrays.fill(keyBytes, (byte) 0);
@@ -85,7 +85,7 @@ public final class RsaOaepKeyWrapper {
     private static void requireAes256(SecretKey key) {
         if (key == null || !"AES".equalsIgnoreCase(key.getAlgorithm())
                 || key.getEncoded() == null || key.getEncoded().length != 32) {
-            throw new IllegalArgumentException("Une cle AES de 256 bits est requise");
+            throw new IllegalArgumentException("A 256-bit AES key is required");
         }
     }
 
@@ -94,7 +94,7 @@ public final class RsaOaepKeyWrapper {
         if (!(key instanceof RSAKey rsaKey)
                 || rsaKey.getModulus().bitLength() < MIN_RSA_BITS) {
             throw new CryptoOperationException(
-                    "Cle RSA " + kind + " indisponible ou trop courte");
+                    "RSA " + kind + " key is unavailable or too short");
         }
         return key;
     }

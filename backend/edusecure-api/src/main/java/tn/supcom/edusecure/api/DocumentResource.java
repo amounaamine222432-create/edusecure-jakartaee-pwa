@@ -27,19 +27,19 @@ public class DocumentResource {
             new DocumentService();
 
     /**
-     * Emission d'un document.
+     * Issues a document.
      *
      * POST /api/documents
      *
-     * Acces reserve au role EMETTEUR.
+     * Access is restricted to the ISSUER role.
      */
     @POST
-    @RolesAllowed("EMETTEUR")
+    @RolesAllowed("ISSUER")
     public Response issue(JsonObject body) {
 
         try {
             if (body == null) {
-                return error(400, "Corps JSON manquant");
+                return error(400, "Missing JSON body");
             }
 
             String filename = body.getString("filename");
@@ -65,17 +65,17 @@ public class DocumentResource {
                  NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Document ou donnees invalides");
+            return error(400, "Invalid document or data");
         }
     }
 
     /**
-     * Verification de l'integrite d'un document.
+     * Verifies a document's integrity.
      *
      * POST /api/documents/verify
      *
-     * Compare le SHA-256 du document fourni
-     * avec l'empreinte conservee en memoire.
+     * Compares the supplied document's SHA-256 digest
+     * with the digest stored in memory.
      */
     @POST
     @Path("/verify")
@@ -84,7 +84,7 @@ public class DocumentResource {
 
         try {
             if (body == null) {
-                return error(400, "Corps JSON manquant");
+                return error(400, "Missing JSON body");
             }
 
             UUID id = UUID.fromString(
@@ -99,7 +99,7 @@ public class DocumentResource {
                     SERVICE.verify(id, content);
 
             if (result == DocumentService.VerificationStatus.NOT_FOUND) {
-                return error(404, "Document non trouve");
+                return error(404, "Document not found");
             }
 
             boolean valid =
@@ -115,16 +115,16 @@ public class DocumentResource {
                  NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Requete de verification invalide");
+            return error(400, "Invalid verification request");
         }
     }
 
     /**
-     * Decode un contenu Base64.
+     * Decodes Base64 content.
      *
-     * La taille maximale est controlee avant
-     * le decodage pour limiter l'allocation memoire.
-     * DocumentService valide ensuite la taille decodee.
+     * The maximum size is checked before decoding
+     * to limit memory allocation.
+     * DocumentService then validates the decoded size.
      */
     private static byte[] decode(String encoded) {
 
@@ -132,14 +132,14 @@ public class DocumentResource {
                 || encoded.length() > 14_000_000) {
 
             throw new IllegalArgumentException(
-                    "Contenu Base64 invalide");
+                    "Invalid Base64 content");
         }
 
         return Base64.getDecoder().decode(encoded);
     }
 
     /**
-     * Construit une reponse JSON d'erreur.
+     * Builds a JSON error response.
      */
     private static Response error(int status, String message) {
 

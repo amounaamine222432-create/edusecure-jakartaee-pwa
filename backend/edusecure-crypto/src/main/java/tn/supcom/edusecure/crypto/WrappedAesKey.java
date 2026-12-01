@@ -2,7 +2,7 @@ package tn.supcom.edusecure.crypto;
 
 import java.util.Objects;
 
-/** Enveloppe RSA-OAEP d'une cle AES; aucune cle en clair n'y est conservee. */
+/** RSA-OAEP wrapper for an AES key; it never stores the key in plaintext. */
 public record WrappedAesKey(
         String algorithm,
         String recipientKeyId,
@@ -12,12 +12,12 @@ public record WrappedAesKey(
 
     public WrappedAesKey {
         if (!ALGORITHM.equals(algorithm)) {
-            throw new IllegalArgumentException("Algorithme d'encapsulation invalide");
+            throw new IllegalArgumentException("Invalid wrapping algorithm");
         }
         KeyIds.requireValid(recipientKeyId);
         Objects.requireNonNull(wrappedKey, "wrappedKey");
         if (wrappedKey.length < 256 || wrappedKey.length > 1024) {
-            throw new IllegalArgumentException("Cle encapsulee malformee");
+            throw new IllegalArgumentException("Malformed wrapped key");
         }
         wrappedKey = wrappedKey.clone();
     }

@@ -1,5 +1,5 @@
 # EduSecure - API Virtual Host - DEV
-# Adaptation simplifiee du script add-api.cli du professeur
+# Simplified adaptation of the add-api.cli reference script.
 
 if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-api-host:read-resource
     /subsystem=undertow/server=default-server/host=edusecure-api-host:add(alias=["api.edusecure.local"],default-web-module="edusecure-api-1.0.0-SNAPSHOT.war")

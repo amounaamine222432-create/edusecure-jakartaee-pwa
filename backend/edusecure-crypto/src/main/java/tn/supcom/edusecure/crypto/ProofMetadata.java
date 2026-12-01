@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-/** Champs metier couverts ensemble par la signature de preuve d'emission. */
+/** Business fields covered together by the issuance proof signature. */
 public record ProofMetadata(
         String documentId,
         int documentVersion,
@@ -16,17 +16,17 @@ public record ProofMetadata(
 
     public ProofMetadata {
         if (documentId == null || documentId.isBlank() || documentId.length() > 255) {
-            throw new IllegalArgumentException("Identifiant de document invalide");
+            throw new IllegalArgumentException("Invalid document identifier");
         }
         if (documentVersion < 1) {
-            throw new IllegalArgumentException("Version de document invalide");
+            throw new IllegalArgumentException("Invalid document version");
         }
         if (issuer == null || issuer.isBlank() || issuer.length() > 255) {
-            throw new IllegalArgumentException("Emetteur invalide");
+            throw new IllegalArgumentException("Invalid issuer");
         }
         Objects.requireNonNull(issuedAt, "issuedAt");
         if (contentSha256 == null || !SHA_256.matcher(contentSha256).matches()) {
-            throw new IllegalArgumentException("Empreinte SHA-256 invalide");
+            throw new IllegalArgumentException("Invalid SHA-256 digest");
         }
     }
 

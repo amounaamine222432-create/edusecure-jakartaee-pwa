@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/api.Dockerfile
+    environment:
+      EDUSECURE_USER: ${EDUSECURE_USER:-}
+      EDUSECURE_PASSWORD: ${EDUSECURE_PASSWORD:-}
+    expose:
+      - "8080"
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/web.Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "${EDUSECURE_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/api/health | grep -q '\"status\":\"UP\"'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+

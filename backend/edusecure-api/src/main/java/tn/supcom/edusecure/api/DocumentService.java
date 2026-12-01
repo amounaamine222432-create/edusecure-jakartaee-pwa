@@ -38,13 +38,13 @@ public final class DocumentService {
                 || filename.contains("\r")
                 || filename.contains("\n")) {
             throw new IllegalArgumentException(
-                    "Nom de fichier invalide");
+                    "Invalid filename");
         }
 
         if (content == null
                 || !DocumentValidator.isValidSize(content.length)) {
             throw new IllegalArgumentException(
-                    "Taille de document invalide");
+                    "Invalid document size");
         }
 
         DocumentRecord record = new DocumentRecord(
@@ -65,7 +65,7 @@ public final class DocumentService {
                 || content == null
                 || !DocumentValidator.isValidSize(content.length)) {
             throw new IllegalArgumentException(
-                    "Document invalide");
+                    "Invalid document");
         }
 
         DocumentRecord record = documents.get(id);
@@ -96,7 +96,7 @@ public final class DocumentService {
 
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(
-                    "SHA-256 indisponible", e);
+                    "SHA-256 is unavailable", e);
         }
     }
 }

@@ -1,6 +1,6 @@
 # EduSecure - WildFly DEV
-# Configuration initiale de default-host
-# Sans redirection HTTPS ni HSTS
+# Initial default-host configuration.
+# No HTTPS redirect or HSTS.
 
 if (outcome != success) of /subsystem=undertow/configuration=filter/response-header=edusecure-nosniff:read-resource
     /subsystem=undertow/configuration=filter/response-header=edusecure-nosniff:add(header-name=X-Content-Type-Options,header-value=nosniff)

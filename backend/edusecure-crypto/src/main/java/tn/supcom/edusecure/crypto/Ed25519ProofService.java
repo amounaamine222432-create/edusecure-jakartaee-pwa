@@ -8,7 +8,7 @@ import java.security.SignatureException;
 import java.security.interfaces.EdECKey;
 import java.util.Objects;
 
-/** Signature et verification de preuves canonicalisees par JCS RFC 8785. */
+/** Signs and verifies proofs canonicalized using JCS RFC 8785. */
 public final class Ed25519ProofService {
 
     private final KeyResolver<PrivateKey> privateKeyResolver;
@@ -32,7 +32,7 @@ public final class Ed25519ProofService {
     public SignedProof sign(ProofMetadata proof) {
         Objects.requireNonNull(proof, "proof");
         PrivateKey privateKey = requireEd25519(
-                privateKeyResolver.resolve(activeSigningKeyId), "privee");
+                privateKeyResolver.resolve(activeSigningKeyId), "private");
 
         try {
             Signature signer = Signature.getInstance(SignedProof.ALGORITHM);
@@ -45,14 +45,14 @@ public final class Ed25519ProofService {
                     signer.sign());
         } catch (GeneralSecurityException exception) {
             throw new CryptoOperationException(
-                    "Echec de la signature Ed25519", exception);
+                    "Ed25519 signing failed", exception);
         }
     }
 
     public boolean verify(SignedProof signedProof) {
         Objects.requireNonNull(signedProof, "signedProof");
         PublicKey publicKey = requireEd25519(
-                publicKeyResolver.resolve(signedProof.keyId()), "publique");
+                publicKeyResolver.resolve(signedProof.keyId()), "public");
 
         try {
             Signature verifier = Signature.getInstance(SignedProof.ALGORITHM);
@@ -63,7 +63,7 @@ public final class Ed25519ProofService {
             return false;
         } catch (GeneralSecurityException exception) {
             throw new CryptoOperationException(
-                    "Echec de la verification Ed25519", exception);
+                    "Ed25519 verification failed", exception);
         }
     }
 
@@ -82,7 +82,7 @@ public final class Ed25519ProofService {
         if (!(key instanceof EdECKey edEcKey)
                 || !SignedProof.ALGORITHM.equals(edEcKey.getParams().getName())) {
             throw new CryptoOperationException(
-                    "Cle Ed25519 " + kind + " indisponible ou invalide");
+                    "Ed25519 " + kind + " key is unavailable or invalid");
         }
         return key;
     }

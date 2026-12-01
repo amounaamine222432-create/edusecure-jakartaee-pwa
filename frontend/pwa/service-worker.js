@@ -1,5 +1,5 @@
 // EduSecure - Service Worker DEV
-// Cache uniquement les ressources publiques de l'interface.
+// Cache only public interface resources.
 
 const CACHE_NAME = "edusecure-static-v1";
 
@@ -11,7 +11,7 @@ const STATIC_ASSETS = [
   "/icons/icon-512.png"
 ];
 
-// Installation : mise en cache des fichiers statiques.
+// Installation: cache static files.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -20,7 +20,7 @@ self.addEventListener("install", (event) => {
   );
 });
 
-// Activation : suppression des anciennes versions du cache.
+// Activation: remove old cache versions.
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
@@ -35,8 +35,8 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Interception : seules les ressources statiques publiques
-// explicitement autorisées peuvent provenir du cache.
+// Interception: only explicitly allowed public static resources
+// may be served from the cache.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);

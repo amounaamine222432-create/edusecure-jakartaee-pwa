@@ -1,10 +1,10 @@
 package tn.supcom.edusecure.crypto;
 
 /**
- * Echec ferme d'une operation cryptographique.
+ * Fail-closed cryptographic operation error.
  *
- * <p>Le message ne contient volontairement ni cle, ni document, ni materiel
- * cryptographique.</p>
+ * <p>The message intentionally contains no key, document, or cryptographic
+ * material.</p>
  */
 public final class CryptoOperationException extends RuntimeException {
 

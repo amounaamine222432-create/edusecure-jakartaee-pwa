@@ -40,8 +40,8 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Bibliotheque embarquee dans le WAR; son activation exige un
-             fournisseur de cles de production configure explicitement. -->
+        <!-- Library bundled in the WAR; activation requires an explicitly
+             configured production key provider. -->
         <dependency>
             <groupId>tn.supcom.edusecure</groupId>
             <artifactId>edusecure-crypto</artifactId>

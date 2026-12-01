@@ -18,10 +18,10 @@ class DocumentServiceTest {
         byte[] content = "EduSecure test"
                 .getBytes(StandardCharsets.UTF_8);
 
-        var result = service.issue("cours.pdf", content);
+        var result = service.issue("course.pdf", content);
 
         assertNotNull(result.id());
-        assertEquals("cours.pdf", result.filename());
+        assertEquals("course.pdf", result.filename());
         assertEquals(content.length, result.size());
         assertEquals(64, result.sha256().length());
     }
@@ -30,7 +30,7 @@ class DocumentServiceTest {
     void shouldRejectEmptyDocument() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> service.issue("cours.pdf", new byte[0])
+                () -> service.issue("course.pdf", new byte[0])
         );
     }
 
@@ -39,7 +39,7 @@ class DocumentServiceTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> service.issue(
-                        "cours.pdf",
+                        "course.pdf",
                         new byte[10 * 1024 * 1024 + 1])
         );
     }
@@ -54,10 +54,10 @@ class DocumentServiceTest {
 
     @Test
     void shouldVerifyValidDocument() {
-        byte[] content = "Contenu initial"
+        byte[] content = "Initial content"
                 .getBytes(StandardCharsets.UTF_8);
 
-        var issued = service.issue("cours.pdf", content);
+        var issued = service.issue("course.pdf", content);
 
         assertEquals(
                 DocumentService.VerificationStatus.VALID,
@@ -67,12 +67,12 @@ class DocumentServiceTest {
 
     @Test
     void shouldDetectModifiedDocument() {
-        byte[] original = "Contenu initial"
+        byte[] original = "Initial content"
                 .getBytes(StandardCharsets.UTF_8);
 
-        var issued = service.issue("cours.pdf", original);
+        var issued = service.issue("course.pdf", original);
 
-        byte[] modified = "Contenu modifie"
+        byte[] modified = "Modified content"
                 .getBytes(StandardCharsets.UTF_8);
 
         assertEquals(

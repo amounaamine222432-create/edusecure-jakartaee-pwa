@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "EduSecure - Plateforme sécurisée de documents pédagogiques",
+  "name": "EduSecure - Secure Educational Document Platform",
   "short_name": "EduSecure",
-  "description": "Application sécurisée de gestion et de vérification des documents pédagogiques.",
+  "description": "A secure application for managing and verifying educational documents.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#17365d",
-  "lang": "fr",
+  "lang": "en",
   "icons": [
     {
       "src": "/icons/icon-192.png",
