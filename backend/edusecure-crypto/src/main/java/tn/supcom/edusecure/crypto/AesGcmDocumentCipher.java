@@ -10,7 +10,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Objects;
 
-/** AES-256-GCM avec nonce de 96 bits, tag de 128 bits et AAD contextuelle. */
+/** AES-256-GCM with a 96-bit nonce, 128-bit tag, and contextual AAD. */
 public final class AesGcmDocumentCipher {
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
@@ -63,7 +63,7 @@ public final class AesGcmDocumentCipher {
                     nonce,
                     ciphertextAndTag);
         } catch (GeneralSecurityException exception) {
-            throw new CryptoOperationException("Echec du chiffrement AES-GCM", exception);
+            throw new CryptoOperationException("AES-GCM encryption failed", exception);
         }
     }
 
@@ -79,9 +79,9 @@ public final class AesGcmDocumentCipher {
             return cipher.doFinal(document.ciphertextAndTag());
         } catch (AEADBadTagException exception) {
             throw new CryptoOperationException(
-                    "Authentification AES-GCM invalide", exception);
+                    "Invalid AES-GCM authentication", exception);
         } catch (GeneralSecurityException exception) {
-            throw new CryptoOperationException("Echec du dechiffrement AES-GCM", exception);
+            throw new CryptoOperationException("AES-GCM decryption failed", exception);
         }
     }
 
@@ -93,17 +93,17 @@ public final class AesGcmDocumentCipher {
                 return nonce;
             }
         }
-        throw new CryptoOperationException("Impossible de reserver un nonce GCM unique");
+        throw new CryptoOperationException("Unable to reserve a unique GCM nonce");
     }
 
     private SecretKey resolveAes256Key(String keyId) {
         SecretKey key = keyResolver.resolve(KeyIds.requireValid(keyId));
         if (key == null || !"AES".equalsIgnoreCase(key.getAlgorithm())) {
-            throw new CryptoOperationException("Cle AES indisponible ou invalide");
+            throw new CryptoOperationException("AES key is unavailable or invalid");
         }
         byte[] encoded = key.getEncoded();
         if (encoded == null || encoded.length != 32) {
-            throw new CryptoOperationException("Une cle AES de 256 bits est requise");
+            throw new CryptoOperationException("A 256-bit AES key is required");
         }
         return key;
     }
@@ -124,7 +124,7 @@ public final class AesGcmDocumentCipher {
         if (documentId == null || documentId.isBlank()
                 || documentId.length() > 255 || documentId.indexOf('\0') >= 0
                 || documentVersion < 1) {
-            throw new IllegalArgumentException("Contexte documentaire invalide");
+            throw new IllegalArgumentException("Invalid document context");
         }
     }
 }

@@ -3,9 +3,9 @@ package tn.supcom.edusecure.crypto;
 import java.security.Key;
 
 /**
- * Frontiere entre les primitives cryptographiques et le stockage des cles.
- * Une implementation de production doit deleguer a un KMS/HSM ou a un
- * coffre applicatif adapte au type de cle.
+ * Boundary between cryptographic primitives and key storage.
+ * A production implementation must delegate to a KMS/HSM or an
+ * application vault appropriate for the key type.
  */
 @FunctionalInterface
 public interface KeyResolver<K extends Key> {

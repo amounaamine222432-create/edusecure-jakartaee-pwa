@@ -1,0 +1,10 @@
+services:
+  wildfly:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: edusecure-wildfly
+    ports:
+      - "8180:8080"
+      - "9990:9990"
+    restart: unless-stopped

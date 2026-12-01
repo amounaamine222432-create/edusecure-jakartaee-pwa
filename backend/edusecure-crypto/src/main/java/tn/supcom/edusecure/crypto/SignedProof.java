@@ -2,7 +2,7 @@ package tn.supcom.edusecure.crypto;
 
 import java.util.Objects;
 
-/** Preuve, identifiant de cle et signature Ed25519 detachee. */
+/** Proof, key identifier, and detached Ed25519 signature. */
 public record SignedProof(
         ProofMetadata proof,
         String algorithm,
@@ -15,12 +15,12 @@ public record SignedProof(
     public SignedProof {
         Objects.requireNonNull(proof, "proof");
         if (!ALGORITHM.equals(algorithm)) {
-            throw new IllegalArgumentException("Algorithme de signature invalide");
+            throw new IllegalArgumentException("Invalid signature algorithm");
         }
         KeyIds.requireValid(keyId);
         Objects.requireNonNull(signature, "signature");
         if (signature.length != SIGNATURE_LENGTH_BYTES) {
-            throw new IllegalArgumentException("Signature Ed25519 malformee");
+            throw new IllegalArgumentException("Malformed Ed25519 signature");
         }
         signature = signature.clone();
     }

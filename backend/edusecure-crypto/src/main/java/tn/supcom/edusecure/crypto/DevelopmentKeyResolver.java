@@ -6,11 +6,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Fournisseur en memoire reserve aux tests et au developpement local.
+ * In-memory provider intended for tests and local development.
  *
- * <p>Il ne chiffre pas les cles en memoire, ne fournit ni controle d'acces,
- * ni audit, ni persistance sure. Il ne doit donc jamais etre utilise comme
- * coffre de production. Creer une instance distincte par usage de cle.</p>
+ * <p>It does not encrypt keys in memory and provides no access control,
+ * auditing, or secure persistence. It must never be used as a production
+ * vault. Create a separate instance for each key usage.</p>
  */
 public final class DevelopmentKeyResolver<K extends Key>
         implements KeyResolver<K> {
@@ -29,7 +29,7 @@ public final class DevelopmentKeyResolver<K extends Key>
     public K resolve(String keyId) {
         K key = keys.get(KeyIds.requireValid(keyId));
         if (key == null) {
-            throw new CryptoOperationException("Cle inconnue: " + keyId);
+            throw new CryptoOperationException("Unknown key: " + keyId);
         }
         return key;
     }

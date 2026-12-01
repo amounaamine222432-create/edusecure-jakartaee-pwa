@@ -14,29 +14,29 @@ $apiDir = Join-Path $artifactRoot "api"
 $pwaDir = Join-Path $artifactRoot "pwa"
 $wildfly = "C:\wildfly-42.0.0.Final"
 
-Write-Host "[1/5] Verification du workflow GitHub"
+Write-Host "[1/5] Verifying GitHub Actions workflow"
 
 $runJson = & gh run view $RunId --repo $repo --json conclusion,status,event,headBranch,headSha
 if ($LASTEXITCODE -ne 0) {
-    throw "Impossible de verifier GitHub Actions"
+    throw "Unable to verify GitHub Actions"
 }
 
 $run = $runJson | ConvertFrom-Json
 if ($run.status -ne "completed" -or $run.conclusion -ne "success") {
-    throw "Le workflow GitHub n'a pas reussi"
+    throw "GitHub Actions workflow did not succeed"
 }
 if ($run.event -ne "push" -or $run.headBranch -ne "main") {
-    throw "Source du workflow non autorisee"
+    throw "Workflow source is not authorized"
 }
 
 $localSha = (& git -C $root rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $localSha -ne $run.headSha) {
-    throw "Le commit local ne correspond pas au workflow valide"
+    throw "Local commit does not match the verified workflow"
 }
-Write-Host "Workflow valide : $($run.headSha)"
+Write-Host "Verified workflow: $($run.headSha)"
 
-Write-Host "[2/5] Verification des artefacts"
-Write-Host "Recuperation des artefacts GitHub Actions..."
+Write-Host "[2/5] Verifying artifacts"
+Write-Host "Downloading GitHub Actions artifacts..."
 
 New-Item -ItemType Directory -Force $apiDir | Out-Null
 New-Item -ItemType Directory -Force $pwaDir | Out-Null
@@ -46,40 +46,40 @@ Get-ChildItem -LiteralPath $pwaDir -Force | Remove-Item -Recurse -Force
 
 & gh run download $RunId --repo $repo --name "edusecure-api-war" --dir $apiDir
 if ($LASTEXITCODE -ne 0) {
-    throw "Echec du telechargement du WAR"
+    throw "WAR download failed"
 }
 & gh run download $RunId --repo $repo --name "edusecure-pwa" --dir $pwaDir
 if ($LASTEXITCODE -ne 0) {
-    throw "Echec du telechargement de la PWA"
+    throw "PWA download failed"
 }
-Write-Host "Artefacts CI telecharges"
+Write-Host "CI artifacts downloaded"
 
 $warFiles = @(Get-ChildItem -LiteralPath $apiDir -Filter "*.war" -File)
 if ($warFiles.Count -ne 1) {
-    throw "Un seul WAR est attendu"
+    throw "Exactly one WAR is expected"
 }
 $war = $warFiles[0].FullName
 
 if (-not (Test-Path (Join-Path $pwaDir "index.html") -PathType Leaf)) {
-    throw "PWA incomplete : index.html absent"
+    throw "Incomplete PWA: index.html is missing"
 }
 if (-not (Test-Path (Join-Path $pwaDir "manifest.json") -PathType Leaf)) {
-    throw "PWA incomplete : manifest.json absent"
+    throw "Incomplete PWA: manifest.json is missing"
 }
 
-# Verifier les fichiers PWA contre le commit Git autorise
-Write-Host "Verification de l'integrite PWA..."
+# Verify PWA files against the authorized Git commit.
+Write-Host "Verifying PWA integrity..."
 
 $trackedFiles = @(& git -C $root ls-files -- frontend/pwa)
 if ($LASTEXITCODE -ne 0 -or $trackedFiles.Count -eq 0) {
-    throw "Impossible de recuperer les fichiers PWA suivis par Git"
+    throw "Unable to retrieve PWA files tracked by Git"
 }
 
 $expected = @{}
 
 foreach ($trackedFile in $trackedFiles) {
     if (-not $trackedFile.StartsWith("frontend/pwa/")) {
-        throw "Chemin PWA inattendu : $trackedFile"
+        throw "Unexpected PWA path: $trackedFile"
     }
 
     $relative = $trackedFile.Substring("frontend/pwa/".Length)
@@ -87,37 +87,37 @@ foreach ($trackedFile in $trackedFiles) {
     $downloaded = Join-Path $pwaDir ($relative.Replace('/', '\'))
 
     if (-not (Test-Path -LiteralPath $downloaded -PathType Leaf)) {
-        throw "SECURITE : fichier PWA manquant : $relative"
+        throw "SECURITY: missing PWA file: $relative"
     }
 
     $expectedHash = (& git -C $root rev-parse "HEAD:$trackedFile").Trim()
     if ($LASTEXITCODE -ne 0 -or
         $expectedHash -notmatch '^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$') {
-        throw "SECURITE : objet Git invalide : $relative"
+        throw "SECURITY: invalid Git object: $relative"
     }
 
-    # Appliquer les filtres Git, notamment la normalisation LF/CRLF
+    # Apply Git filters, including LF/CRLF normalization.
     $actualHash = (& git -C $root hash-object "--path=$trackedFile" -- $downloaded).Trim()
     if ($LASTEXITCODE -ne 0 -or $actualHash -ne $expectedHash) {
-        throw "SECURITE : fichier PWA modifie : $relative"
+        throw "SECURITY: modified PWA file: $relative"
     }
 }
 
 foreach ($file in (Get-ChildItem -LiteralPath $pwaDir -Recurse -File)) {
     $relative = $file.FullName.Substring($pwaDir.Length + 1).Replace('\', '/')
     if (-not $expected.ContainsKey($relative)) {
-        throw "SECURITE : fichier PWA supplementaire : $relative"
+        throw "SECURITY: unexpected additional PWA file: $relative"
     }
 }
 
-Write-Host "Integrite PWA validee"
+Write-Host "PWA integrity verified"
 
 $warHash = (Get-FileHash -LiteralPath $war -Algorithm SHA256).Hash
 Write-Host "WAR : $($warFiles[0].Name)"
 Write-Host "SHA256 local : $warHash"
 
-# Verifier l'attestation SLSA du WAR
-Write-Host "Verification de l'attestation GitHub..."
+# Verify the WAR's SLSA attestation.
+Write-Host "Verifying GitHub attestation..."
 
 & gh attestation verify $war `
     --repo $repo `
@@ -126,14 +126,14 @@ Write-Host "Verification de l'attestation GitHub..."
     --signer-workflow "$repo/.github/workflows/ci.yml"
 
 if ($LASTEXITCODE -ne 0) {
-    throw "SECURITE : attestation WAR invalide - deploiement interdit"
+    throw "SECURITY: invalid WAR attestation - deployment is forbidden"
 }
-Write-Host "Attestation WAR validee"
+Write-Host "WAR attestation verified"
 
-Write-Host "[3/5] Chargement de la configuration DEV"
+Write-Host "[3/5] Loading DEV configuration"
 
 if (-not (Test-Path -LiteralPath $configFile -PathType Leaf)) {
-    throw "Configuration DEV introuvable"
+    throw "DEV configuration not found"
 }
 
 $config = @{}
@@ -147,19 +147,19 @@ Get-Content -LiteralPath $configFile | ForEach-Object {
 }
 
 if ($config["wildfly.host"] -ne "127.0.0.1") {
-    throw "Seul WildFly local est autorise"
+    throw "Only local WildFly is authorized"
 }
 if ($config["api.context"] -ne "/") {
     throw "Contexte API incorrect"
 }
 if ($config["api.aliases"] -ne "api.edusecure.local" -or
     $config["host.aliases"] -ne "app.edusecure.local") {
-    throw "Domaines DEV incorrects"
+    throw "Invalid DEV domains"
 }
 
 $pwaTarget = $config["host.path"]
 if (($pwaTarget -replace '\\', '/') -ne "C:/edusecure/pwa") {
-    throw "Destination PWA non autorisee"
+    throw "PWA destination is not authorized"
 }
 
 $managementPort = $config["wildfly.management.port"]
@@ -169,11 +169,11 @@ if ($managementPort -notmatch '^\d+$' -or $httpPort -notmatch '^\d+$') {
     throw "Ports WildFly invalides"
 }
 
-Write-Host "[4/5] Sauvegarde et deploiement WildFly DEV"
+Write-Host "[4/5] Backing up and deploying to WildFly DEV"
 
 $cli = Join-Path $wildfly "bin\jboss-cli.bat"
 if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
-    throw "WildFly CLI introuvable"
+    throw "WildFly CLI not found"
 }
 
 $stagingDir = "C:\edusecure\deploy"
@@ -184,13 +184,13 @@ New-Item -ItemType Directory -Force $stagingDir | Out-Null
 New-Item -ItemType Directory -Force $backupRoot | Out-Null
 
 if (-not (Test-Path -LiteralPath $stagedWar -PathType Leaf)) {
-    throw "Ancien WAR absent : rollback impossible"
+    throw "Previous WAR is missing: rollback is impossible"
 }
 if (-not (Test-Path (Join-Path $pwaTarget "index.html") -PathType Leaf)) {
-    throw "Ancienne PWA absente : rollback impossible"
+    throw "Previous PWA is missing: rollback is impossible"
 }
 
-# Creer une sauvegarde unique
+# Create a unique backup.
 $backupId = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" +
     [guid]::NewGuid().ToString("N").Substring(0, 8)
 
@@ -208,10 +208,10 @@ $previousHash = (Get-FileHash -LiteralPath $stagedWar -Algorithm SHA256).Hash
 $backupHash = (Get-FileHash -LiteralPath $backupWar -Algorithm SHA256).Hash
 
 if ($previousHash -ne $backupHash) {
-    throw "Integrite de la sauvegarde WAR invalide"
+    throw "Backup WAR integrity check failed"
 }
 
-Write-Host "Sauvegarde creee : $backupDir"
+Write-Host "Backup created: $backupDir"
 
 function Test-EduSecure {
     param([string]$Port)
@@ -223,21 +223,21 @@ function Test-EduSecure {
         --noproxy "*" --cacert "C:\edusecure\tls\edusecure-dev.crt" --tlsv1.3 --tls-max 1.3 $apiUrl
 
     if ($LASTEXITCODE -ne 0) {
-        throw "API indisponible"
+        throw "API is unavailable"
     }
 
     $health = $response | ConvertFrom-Json
 
     if ($health.status -ne "UP" -or
         $health.application -ne "EduSecure") {
-        throw "Reponse API incorrecte"
+        throw "Invalid API response"
     }
 
     & curl.exe --silent --show-error --fail `
         --noproxy "*" --cacert "C:\edusecure\tls\edusecure-dev.crt" --tlsv1.3 --tls-max 1.3 -o NUL $pwaUrl
 
     if ($LASTEXITCODE -ne 0) {
-        throw "PWA indisponible"
+        throw "PWA is unavailable"
     }
 }
 
@@ -246,7 +246,7 @@ $deploymentStarted = $false
 try {
     $deploymentStarted = $true
 
-    # Installer la nouvelle PWA
+    # Install the new PWA.
     New-Item -ItemType Directory -Force $pwaTarget | Out-Null
 
     Get-ChildItem -LiteralPath $pwaTarget -Force |
@@ -255,18 +255,18 @@ try {
     Copy-Item -Path (Join-Path $pwaDir "*") `
         -Destination $pwaTarget -Recurse -Force
 
-    # Copier le WAR dans un chemin sans espaces
+    # Copy the WAR to a path without spaces.
     Copy-Item -LiteralPath $war -Destination $stagedWar -Force
 
     $stagedHash = (Get-FileHash -LiteralPath $stagedWar -Algorithm SHA256).Hash
 
     if ($stagedHash -ne $warHash) {
-        throw "Integrite du WAR apres copie invalide"
+        throw "WAR integrity check failed after copying"
     }
 
-    Write-Host "Integrite de la copie WAR verifiee"
+    Write-Host "Copied WAR integrity verified"
 
-    # Deployer le WAR sur WildFly
+    # Deploy the WAR to WildFly.
     $cliWarPath = $stagedWar.Replace('\', '/')
 
     & $cli "--connect" `
@@ -274,45 +274,45 @@ try {
         "--command=deploy $cliWarPath --force"
 
     if ($LASTEXITCODE -ne 0) {
-        throw "Deploiement WAR echoue"
+        throw "WAR deployment failed"
     }
 
-    # UNIQUE simulation d'echec, apres le deploiement
+    # The only simulated failure, triggered after deployment.
     if ($SimulateFailure.IsPresent) {
         Write-Host "TEST : declenchement volontaire du rollback"
-        throw "TEST : echec simule apres deploiement"
+        throw "TEST: simulated failure after deployment"
     }
 
-    Write-Host "[5/5] Verification des services"
+    Write-Host "[5/5] Verifying services"
     Test-EduSecure -Port 8443
 
     Write-Host ""
-    Write-Host "DEPLOIEMENT DEPUIS CI REUSSI"
-    Write-Host "Sauvegarde precedente : $backupDir"
+    Write-Host "CI DEPLOYMENT SUCCEEDED"
+    Write-Host "Previous backup: $backupDir"
 }
 catch {
     $initialError = $_.Exception.Message
-    Write-Host "ECHEC : $initialError"
+    Write-Host "FAILURE: $initialError"
 
     if ($deploymentStarted) {
-        Write-Host "ROLLBACK EN COURS..."
+        Write-Host "ROLLBACK IN PROGRESS..."
 
         try {
-            # Restaurer la PWA precedente
+            # Restore the previous PWA.
             Get-ChildItem -LiteralPath $pwaTarget -Force |
                 Remove-Item -Recurse -Force
 
             Copy-Item -Path (Join-Path $backupPwa "*") `
                 -Destination $pwaTarget -Recurse -Force
 
-            # Restaurer le WAR precedent
+            # Restore the previous WAR.
             Copy-Item -LiteralPath $backupWar `
                 -Destination $stagedWar -Force
 
             $restoreHash = (Get-FileHash -LiteralPath $stagedWar -Algorithm SHA256).Hash
 
             if ($restoreHash -ne $backupHash) {
-                throw "Integrite du WAR restaure invalide"
+                throw "Restored WAR integrity check failed"
             }
 
             $restorePath = $stagedWar.Replace('\', '/')
@@ -322,17 +322,17 @@ catch {
                 "--command=deploy $restorePath --force"
 
             if ($LASTEXITCODE -ne 0) {
-                throw "Restauration WildFly echouee"
+                throw "WildFly restoration failed"
             }
 
             Test-EduSecure -Port 8443
-            Write-Host "ROLLBACK REUSSI"
+            Write-Host "ROLLBACK SUCCEEDED"
         }
         catch {
-            Write-Host "ROLLBACK ECHEC : $($_.Exception.Message)"
-            throw "Deploiement et restauration echoues"
+            Write-Host "ROLLBACK FAILED: $($_.Exception.Message)"
+            throw "Deployment and restoration failed"
         }
     }
 
-    throw "Deploiement annule : $initialError"
+    throw "Deployment cancelled: $initialError"
 }

@@ -28,7 +28,7 @@ class AesGcmDocumentCipherTest {
 
     @Test
     void shouldEncryptThenDecrypt() {
-        byte[] plaintext = "Cours de securite".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] plaintext = "Security course".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
         EncryptedDocument encrypted = cipher.encrypt(plaintext, "doc-42", 3);
 
@@ -45,7 +45,7 @@ class AesGcmDocumentCipherTest {
         for (int index = 0; index < 100_000; index++) {
             EncryptedDocument encrypted = cipher.encrypt(new byte[]{1}, "doc-42", 1);
             assertTrue(nonces.add(Base64.getEncoder().encodeToString(encrypted.nonce())),
-                    "Nonce duplique a l'iteration " + index);
+                    "Duplicate nonce at iteration " + index);
         }
 
         assertEquals(100_000, nonces.size());

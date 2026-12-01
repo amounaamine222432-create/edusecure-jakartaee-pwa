@@ -10,7 +10,7 @@ final class KeyIds {
     static String requireValid(String keyId) {
         if (keyId == null || keyId.isBlank() || keyId.length() > MAX_LENGTH
                 || keyId.indexOf('\0') >= 0) {
-            throw new IllegalArgumentException("Identifiant de cle invalide");
+            throw new IllegalArgumentException("Invalid key identifier");
         }
         return keyId;
     }

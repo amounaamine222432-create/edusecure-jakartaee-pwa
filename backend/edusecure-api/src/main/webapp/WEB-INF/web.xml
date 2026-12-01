@@ -7,31 +7,31 @@
 
     <display-name>EduSecure API</display-name>
 
-    <!-- Protection de l'API d'emission -->
+    <!-- Protects the document issuance API. -->
     <security-constraint>
 
         <web-resource-collection>
-            <web-resource-name>Emission documents</web-resource-name>
+            <web-resource-name>Document Issuance</web-resource-name>
 
             <url-pattern>/api/documents</url-pattern>
             <http-method>POST</http-method>
         </web-resource-collection>
 
         <auth-constraint>
-            <role-name>EMETTEUR</role-name>
+            <role-name>ISSUER</role-name>
         </auth-constraint>
 
     </security-constraint>
 
-    <!-- Authentification BASIC pour le developpement local -->
+    <!-- BASIC authentication for local development. -->
     <login-config>
         <auth-method>BASIC</auth-method>
         <realm-name>ApplicationRealm</realm-name>
     </login-config>
 
-    <!-- Role autorise a emettre des documents -->
+    <!-- Role authorized to issue documents. -->
     <security-role>
-        <role-name>EMETTEUR</role-name>
+        <role-name>ISSUER</role-name>
     </security-role>
 
 </web-app>

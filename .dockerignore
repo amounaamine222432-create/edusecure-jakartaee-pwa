@@ -1,0 +1,16 @@
+.git
+.github
+.idea
+.vscode
+**/target
+deployment/artifacts
+*.log
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+*.cs
+.env
+

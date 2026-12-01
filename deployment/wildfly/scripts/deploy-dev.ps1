@@ -1,14 +1,14 @@
 
 $ErrorActionPreference = "Stop"
 
-# Racine du projet
+# Project root
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
 
-# Charger la configuration DEV
+# Load DEV configuration
 $configFile = Join-Path $root "deployment\wildfly\dev\edusecure-dev.properties"
 
 if (-not (Test-Path $configFile)) {
-    throw "Configuration DEV introuvable"
+    throw "DEV configuration not found"
 }
 
 $config = @{}
@@ -21,38 +21,38 @@ Get-Content $configFile | ForEach-Object {
     }
 }
 
-# Parametres WildFly
+# WildFly settings
 $wildfly = "C:\wildfly-42.0.0.Final"
 $hostAddress = $config["wildfly.host"]
 $managementPort = $config["wildfly.management.port"]
 $httpPort = $config["wildfly.http.port"]
 
-# Parametres applications
+# Application settings
 $apiHost = $config["api.aliases"]
 $pwaHost = $config["host.aliases"]
 $pwaTarget = $config["host.path"]
 
-# Garde-fous DEV
+# DEV safeguards
 if ($hostAddress -ne "127.0.0.1") {
-    throw "Le deploiement DEV doit rester local"
+    throw "DEV deployment must remain local"
 }
 
 if ($apiHost -ne "api.edusecure.local" -or
     $pwaHost -ne "app.edusecure.local") {
-    throw "Domaines DEV inattendus"
+    throw "Unexpected DEV domains"
 }
 
 if ($config["api.context"] -ne "/") {
-    throw "Contexte API incorrect"
+    throw "Invalid API context"
 }
 
 if ($pwaTarget -replace '\\','/' -ne "C:/edusecure/pwa") {
-    throw "Chemin PWA DEV inattendu"
+    throw "Unexpected DEV PWA path"
 }
 
 if ($managementPort -notmatch '^\d+$' -or
     $httpPort -notmatch '^\d+$') {
-    throw "Ports invalides"
+    throw "Invalid ports"
 }
 
 $pwaSource = Join-Path $root "frontend\pwa"
@@ -64,23 +64,23 @@ Write-Host "[1/4] Compilation Maven et tests"
 & mvn -f (Join-Path $root "backend\pom.xml") -pl edusecure-api -am clean verify
 
 if ($LASTEXITCODE -ne 0) {
-    throw "Echec Maven"
+    throw "Maven build failed"
 }
 
-Write-Host "[2/4] Deploiement PWA"
+Write-Host "[2/4] Deploying PWA"
 
 if (-not (Test-Path $pwaSource)) {
-    throw "Dossier PWA introuvable"
+    throw "PWA directory not found"
 }
 
 New-Item -ItemType Directory -Force $pwaTarget | Out-Null
 
 Copy-Item -Path (Join-Path $pwaSource "*") -Destination $pwaTarget -Recurse -Force
 
-Write-Host "[3/4] Deploiement API WildFly"
+Write-Host "[3/4] Deploying WildFly API"
 
 if (-not (Test-Path $war)) {
-    throw "WAR introuvable"
+    throw "WAR not found"
 }
 
 Push-Location $root
@@ -89,14 +89,14 @@ try {
     & (Join-Path $wildfly "bin\jboss-cli.bat") "--connect" "--controller=$($hostAddress):$managementPort" "--command=deploy backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war --force"
 
     if ($LASTEXITCODE -ne 0) {
-        throw "Echec du deploiement WildFly"
+        throw "WildFly deployment failed"
     }
 }
 finally {
     Pop-Location
 }
 
-Write-Host "[4/4] Tests HTTP"
+Write-Host "[4/4] HTTP tests"
 
 $apiUrl = "http://$($apiHost):$httpPort/api/health"
 $pwaUrl = "http://$($pwaHost):$httpPort/"
@@ -104,14 +104,14 @@ $pwaUrl = "http://$($pwaHost):$httpPort/"
 & curl.exe --silent --show-error --fail --noproxy "*" $apiUrl
 
 if ($LASTEXITCODE -ne 0) {
-    throw "API indisponible"
+    throw "API is unavailable"
 }
 
 & curl.exe --silent --show-error --fail --noproxy "*" -o NUL $pwaUrl
 
 if ($LASTEXITCODE -ne 0) {
-    throw "PWA indisponible"
+    throw "PWA is unavailable"
 }
 
 Write-Host ""
-Write-Host "DEPLOIEMENT DEV REUSSI"
+Write-Host "DEV DEPLOYMENT SUCCEEDED"
