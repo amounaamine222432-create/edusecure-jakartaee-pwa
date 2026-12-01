@@ -7,13 +7,15 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import tn.supcom.edusecure.persistence.DocumentStore;
+import tn.supcom.edusecure.persistence.MemoryDocumentStore;
 
 public final class DocumentService {
 
-    private final ConcurrentMap<UUID, DocumentRecord> documents =
-            new ConcurrentHashMap<>();
+    private final DocumentStore documents;
+
+    public DocumentService() { this(new MemoryDocumentStore()); }
+    public DocumentService(DocumentStore documents) { this.documents = documents; }
 
     public record DocumentRecord(
             UUID id,
@@ -29,6 +31,10 @@ public final class DocumentService {
     }
 
     public DocumentRecord issue(String filename, byte[] content) {
+        return issue(filename,content,documents::insert);
+    }
+
+    DocumentRecord issue(String filename, byte[] content, java.util.function.Consumer<DocumentStore.Entry> writer) {
 
         if (filename == null
                 || filename.isBlank()
@@ -54,7 +60,7 @@ public final class DocumentService {
                 content.length
         );
 
-        documents.put(record.id(), record);
+        writer.accept(new DocumentStore.Entry(record.id(), record.filename(), record.sha256(), record.size()));
 
         return record;
     }
@@ -68,7 +74,7 @@ public final class DocumentService {
                     "Invalid document");
         }
 
-        DocumentRecord record = documents.get(id);
+        DocumentStore.Entry record = documents.find(id);
 
         if (record == null) {
             return VerificationStatus.NOT_FOUND;

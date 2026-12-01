@@ -18,13 +18,14 @@ import jakarta.ws.rs.core.Response;
 import java.util.Base64;
 import java.util.UUID;
 
+@jakarta.enterprise.context.RequestScoped
 @Path("/documents")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class DocumentResource {
 
-    private static final DocumentService SERVICE =
-            new DocumentService();
+    @jakarta.inject.Inject AuditRuntime runtime;
+    @jakarta.ws.rs.core.Context jakarta.servlet.http.HttpServletRequest request;
 
     /**
      * Issues a document.
@@ -39,17 +40,20 @@ public class DocumentResource {
 
         try {
             if (body == null) {
-                return error(400, "Missing JSON body");
+                return ProblemResponses.build(400);
             }
 
-            String filename = body.getString("filename");
-            String encoded = body.getString("contentBase64");
+            String filename = body.getString("filename", null);
+            String encoded = body.getString("contentBase64", null);
 
             byte[] content = decode(encoded);
 
             DocumentService.DocumentRecord result =
-                    SERVICE.issue(filename, content);
+                    runtime.issue(filename, content, request.getUserPrincipal()==null?null:request.getUserPrincipal().getName());
 
+            if(runtime.issuanceAuditedTransactionally()) request.setAttribute("audit.committed", Boolean.TRUE);
+
+            request.setAttribute("audit.resource", result.id());
             JsonObject response = Json.createObjectBuilder()
                     .add("id", result.id().toString())
                     .add("filename", result.filename())
@@ -62,10 +66,9 @@ public class DocumentResource {
                     .build();
 
         } catch (IllegalArgumentException |
-                 NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Invalid document or data");
+            return ProblemResponses.build(400);
         }
     }
 
@@ -75,7 +78,7 @@ public class DocumentResource {
      * POST /api/documents/verify
      *
      * Compares the supplied document's SHA-256 digest
-     * with the digest stored in memory.
+     * with the digest stored in the configured repository.
      */
     @POST
     @Path("/verify")
@@ -84,27 +87,29 @@ public class DocumentResource {
 
         try {
             if (body == null) {
-                return error(400, "Missing JSON body");
+                return ProblemResponses.build(400);
             }
 
             UUID id = UUID.fromString(
-                    body.getString("documentId")
+                    body.getString("documentId", "")
             );
 
             byte[] content = decode(
-                    body.getString("contentBase64")
+                    body.getString("contentBase64", null)
             );
 
+            request.setAttribute("audit.resource", id);
             DocumentService.VerificationStatus result =
-                    SERVICE.verify(id, content);
+                    runtime.documents().verify(id, content);
 
             if (result == DocumentService.VerificationStatus.NOT_FOUND) {
-                return error(404, "Document not found");
+                return ProblemResponses.build(404);
             }
 
             boolean valid =
                     result == DocumentService.VerificationStatus.VALID;
 
+            if (!valid) request.setAttribute("audit.outcome", tn.supcom.edusecure.audit.AuditChain.Outcome.INVALID);
             JsonObject response = Json.createObjectBuilder()
                     .add("valid", valid)
                     .build();
@@ -112,10 +117,9 @@ public class DocumentResource {
             return Response.ok(response).build();
 
         } catch (IllegalArgumentException |
-                 NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Invalid verification request");
+            return ProblemResponses.build(400);
         }
     }
 
@@ -138,17 +142,4 @@ public class DocumentResource {
         return Base64.getDecoder().decode(encoded);
     }
 
-    /**
-     * Builds a JSON error response.
-     */
-    private static Response error(int status, String message) {
-
-        JsonObject response = Json.createObjectBuilder()
-                .add("error", message)
-                .build();
-
-        return Response.status(status)
-                .entity(response)
-                .build();
-    }
 }
