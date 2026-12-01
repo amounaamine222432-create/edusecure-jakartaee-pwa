@@ -1,423 +1,128 @@
-# 📑 Fiche d’attribution, d’intégrité académique et d’usage de l’IA
+# EduSecure — Fiche d'attribution, d'intégrité académique et de suivi des contributions
 
-> **Projet :** EduSecure — Plateforme sécurisée de distribution et de traçabilité des documents pédagogiques  
-> **Statut :** Phases 1 et 2 — Livrables déposés  
-> **Version :** 2.0  
-> **Dernière mise à jour :** 15 novembre 2026
+> **Projet :** EduSecure — Plateforme sécurisée de distribution et de traçabilité de documents pédagogiques  
+> **Établissement :** SUP'COM — Groupe 6 — Année universitaire 2026–2027  
+> **Encadrant :** Dr. Ing. Mohamed-Bécha KAANICHE  
+> **Version :** 3.0 — Projet de mise à jour soumis à validation du trinôme  
+> **Dernière mise à jour :** 1er décembre 2026  
+> **Portée :** phases d'analyse/conception et état technique d'intégration SecDevOps au 01/12/2026
 
-Ce document accompagne les livrables de l’atelier PWA/SPA et Jakarta EE. Il identifie les membres du trinôme, formalise leurs engagements d’intégrité académique, précise leurs responsabilités et assure la transparence concernant l’utilisation des outils d’intelligence artificielle.
+## 1. Objet et principes d'attribution
 
-Il est actualisé à chaque phase du cycle de développement du projet EduSecure.
+Cette fiche identifie les responsabilités **par périmètre de travail**, sans prétendre que toutes les fonctionnalités décrites sont terminées. Elle distingue :
 
----
+- **Validé** : une vérification ou une trace d'exécution identifiable est disponible.
+- **Implémenté** : le code ou la configuration existe, mais tous les scénarios de recette ne sont pas démontrés.
+- **Partiel** : le résultat existe dans un environnement seulement, ou une preuve manque.
+- **Prévu / à vérifier** : responsabilité attribuée sans validation technique suffisante à la date indiquée.
 
-## 👥 1. Identification de l’équipe et rôles
+Une attribution de responsabilité n'est **pas** une affirmation d'auteur exclusif. L'historique Git, les revues et les preuves des tests restent les références de traçabilité.
 
-- **Établissement :** École Supérieure des Communications de Tunis (SUP’COM).
-- **Année universitaire :** 2026–2027.
-- **Groupe :** Trinôme n° 6.
-- **Application métier :** EduSecure.
-- **Encadrant :** Dr. Ing. Mohamed-Bécha KAANICHE.
-- **Objet :** Distribution sécurisée de documents pédagogiques avec chiffrement hybride, stéganographie, watermarking et fingerprinting.
-- **Socle technique :** Java 25, Jakarta EE 11, WildFly 42, SPA/PWA.
+## 2. Membres et responsabilités actuelles
 
-### 1.1 Membres de l’équipe
-
-| Membre | Adresse électronique | Responsabilité principale |
+| Membre | Contact | Périmètre principal actuel |
 |---|---|---|
-| **OUNI Mouhamed Amine** | `mouhamedamine.ouni@supcom.tn` | Coordination, architecture du middleware Jakarta EE, API REST, conception AES/RSA et intégration. |
-| **BEN FADHEL Zayd** | `zayd.benfadhel@supcom.tn` | Besoins fonctionnels/SRE, services watermarking et fingerprinting, vérification des marquages. |
-| **EZZINE Montassar** | `montassar.ezzine@supcom.tn` | Stéganographie sur photo de profil, extraction côté navigateur, modélisation des menaces et tests. |
+| **OUNI Mouhamed Amine** | `mouhamedamine.ouni@supcom.ucar.tn` | Infrastructure Azure/Docker, Java 25/WildFly 42, configuration de domaines locaux, CI/CD, verification & enforcement, mise à jour/rollback, HTTPS/TLS et preuves d'audit. |
+| **BEN FADHEL Zayd** | Adresse à confirmer avec l'intéressé | IAM, séparation des API, gestion des identités et rôles, Argon2id sécurisé, contrôles d'accès et tests IAM ; coordination des services FRP existants. |
+| **EZZINE Montassar** | Adresse à confirmer avec l'intéressé | Journal d'audit intègre et traçable, gestion des erreurs REST, persistance PostgreSQL, tests associés. |
 
-La validation des exigences, la revue des risques et les tests de sécurité relèvent d’une responsabilité collective.
+**Responsabilités partagées :** revue de sécurité, STRIDE/SQUARE, cohérence métier, intégration, revue de code, conformité des tests, préparation de la démonstration, validation des documents et respect de l'intégrité académique.
 
-### 1.2 Répartition des responsabilités — Phase 1
+### 2.1 Travaux des phases 1 et 2 (historique)
 
-**OUNI Mouhamed Amine**
+Les attributions des premiers livrables décrivaient notamment :
 
-- Coordination du trinôme.
-- Définition du périmètre et de l’architecture générale.
-- Étude du middleware Jakarta EE.
-- Conception du chiffrement hybride AES/RSA.
-- Définition du processus de distribution sécurisée.
+- **Amine :** coordination, architecture générale, middleware Jakarta EE, API REST, chiffrement hybride AES/RSA et frontières de confiance.
+- **Zayd :** exigences fonctionnelles et de sécurité, démarche SQUARE, études de watermarking/fingerprinting, critères de vérification et analyse des risques.
+- **Montassar :** étude de la stéganographie LSB/PNG, extraction côté navigateur, surfaces d'attaque, STRIDE et scénarios de tests.
 
-**BEN FADHEL Zayd**
+Ces contributions **historiques** ne doivent pas être confondues avec la répartition actuelle des implémentations. Les modules avancés de watermarking, fingerprinting et stéganographie ne sont pas déclarés livrés ici.
 
-- Identification des besoins fonctionnels.
-- Ingénierie des exigences de sécurité.
-- Application de la démarche SQUARE.
-- Étude du watermarking et du fingerprinting.
-- Définition des critères de vérification documentaire.
+## 3. Suivi détaillé — OUNI Mouhamed Amine (SecDevOps)
 
-**EZZINE Montassar**
+| ID | Livrable / exigence | État au 01/12/2026 | Preuve ou limite |
+|---|---|---|---|
+| A1 | VM Ubuntu Azure et services Docker, Java 25 LTS et WildFly | **Partiel — installation fonctionnelle démontrée** | SSH Azure, conteneurs `edusecure-prod-api-1` et `edusecure-prod-web-1` actifs ; `java -version` dans l'API : Temurin 25.0.5.1 LTS ; `JBOSS_HOME=/opt/jboss/wildfly`. Version exacte de WildFly dans le conteneur à relever séparément. |
+| A2 | PWA et API servies par WildFly | **Validé localement ; production à adapter/vérifier** | Windows : WildFly 42/Undertow, hôtes virtuels `app.edusecure.local` et `api.edusecure.local`, HTTP 200 en HTTPS :8443. En Azure, l'architecture publiée utilise encore un conteneur Web Nginx distinct. |
+| A3 | Domaines locaux dans Windows `hosts` | **Validé** | `127.0.0.1 app.edusecure.local` et `127.0.0.1 api.edusecure.local` ; résolution locale et accès HTTPS :8443 vérifiés. |
+| A4 | CI/CD de `main` vers Azure PROD | **Implémenté et exécuté avec succès ; recette complète de mise à jour à préparer** | `ci.yml`, `deploy-azure-prod.yml` ; une exécution de déploiement GitHub Actions du 01/12/2026 réussie ; déploiement d'images par digest. |
+| A5 | Fixer les runners sur Ubuntu LTS | **Validé** | Les trois jobs contrôlés déclarent `runs-on: ubuntu-24.04`, non `ubuntu-latest`. |
+| A6 | Verification & enforcement avant publication/déploiement | **Implémenté ; blocage de validation CI observé** | Maven/Gitleaks/attestation WAR dans CI ; vérification de l'exécution CI et du SHA, `gh attestation verify`, `diff -r` des fichiers PWA avant publication. Run de déploiement bloqué sur validation CI, étapes ultérieures ignorées ; test négatif distant d'artefact falsifié à consolider. |
+| A7 | Tests de mise à jour et rollback | **Partiel** | `deployment/docker/prod/deploy.sh` sauvegarde `.env.prev` et contient un trap ERR de restauration ; fichiers `.env`, `.env.prev` et `.env.rollback-reference` présents sur VM. Preuve complète « release défectueuse → rollback → digest initial + santé restaurée » non fournie. |
+| A8 | HTTPS/TLS et SSL Labs | **Partiel** | HTTPS local et tests TLS locaux ; serveur HTTPS local Azure :18443 avec certificat temporaire ; port public 443 occupé par FRP. Domaine public, certificat reconnu et rapport SSL Labs restent à finaliser avec Zayd. |
 
-- Étude de la stéganographie sur les images PNG.
-- Analyse des mécanismes d’insertion et d’extraction LSB.
-- Identification des menaces et des cas d’abus.
-- Étude des contraintes de sécurité.
-- Préparation des scénarios de validation.
+**Précision :** une réponse `HTTP 200` obtenue avec `curl -k` démontre l'accessibilité HTTPS, **pas** la confiance du certificat. Un domaine `.local` ne permet pas un audit SSL Labs public.
 
-### 1.3 Répartition des responsabilités — Phase 2
+### 3.1 Points à terminer avant le prochain suivi
 
-**OUNI Mouhamed Amine**
+1. Vérifier et documenter la version précise de WildFly **dans le conteneur Azure**.
+2. Démontrer la chaîne complète de mise à jour contrôlée DEV → CI/CD → PROD, avec preuves datées et sans interrompre les autres services.
+3. Réaliser un scénario négatif de déploiement et prouver un rollback fonctionnel **sur environnement isolé** ; confirmer le retour à la version initiale par digest et health check.
+4. Réconcilier la consigne de frontend par WildFly avec l'architecture **de production** (actuellement Nginx pour la PWA).
+5. Définir un domaine public, le routage avec FRP (ports 80/443 déjà utilisés), installer un certificat reconnu et conserver le rapport SSL Labs.
+6. Conserver les preuves des tests négatifs d'enforcement dans GitHub Actions, en complément des vérifications locales.
 
-- Revue de l’architecture applicative.
-- Conception du middleware Jakarta EE et des API REST.
-- Définition des frontières de confiance.
-- Conception des mécanismes AES-256-GCM et RSA-OAEP.
-- Gestion sécurisée des clés cryptographiques.
-- Conception des contrôles d’authentification et d’autorisation.
-- Coordination et intégration des décisions architecturales.
+## 4. Autres lots — responsabilités et validation séparée
 
-**BEN FADHEL Zayd**
+### 4.1 BEN FADHEL Zayd — IAM et accès
 
-- Traçabilité des besoins fonctionnels et des exigences SRE.
-- Conception du moteur de watermarking.
-- Conception du moteur de fingerprinting.
-- Analyse des menaces contre les marquages documentaires.
-- Définition des contre-mesures associées.
-- Contribution à l’évaluation et à la priorisation des risques selon OWASP Risk Rating.
+Périmètre attribué : séparation de l'API métier et de l'API IAM, gestion des comptes et rôles, hachage des mots de passe avec **Argon2id** selon une configuration sûre, contrôle des autorisations et protections anti-IDOR/BOLA. Les mécanismes de jetons et leur validation doivent être documentés dans les livrables IAM. **État de livraison : à confirmer avec les tests et commits de Zayd.**
 
-**EZZINE Montassar**
+Argon2id doit être évalué avec paramètres de mémoire/temps/parallélisme justifiés, sel aléatoire par mot de passe, vérification sûre, politique de secrets et tests de résistance adaptés ; la présence de la dépendance seule ne suffit pas à valider la sécurité.
 
-- Conception du moteur stéganographique LSB.
-- Conception de l’extraction côté navigateur.
-- Décomposition de l’application et analyse des surfaces d’attaque.
-- Contribution à la modélisation STRIDE.
-- Étude des risques de saturation des ressources Java.
-- Préparation des scénarios et critères de tests de sécurité.
+### 4.2 EZZINE Montassar — audit et persistance
 
-### 1.4 Responsabilités collectives
+Périmètre attribué : audit append-only et détection d'altération (chaînage cryptographique), gestion des réponses d'erreur REST compatibles RFC 9457, persistance PostgreSQL, validation et tests. **État : implémentations rapportées sur branche de travail ; intégration, revue et résultats des tests à confirmer** avant de les déclarer validés sur `main`.
 
-Les trois membres contribuent collectivement aux activités suivantes :
+## 5. Preuves de vérification et liens
 
-- Validation des objectifs de sécurité.
-- Revue des exigences fonctionnelles et de sécurité.
-- Analyse des menaces STRIDE.
-- Revue des cotations OWASP.
-- Justification des contre-mesures techniques.
-- Choix des principes et patrons de conception sécurisée.
-- Relecture des livrables.
-- Préparation et réalisation des futurs tests de sécurité.
-
----
-
-## 📜 2. Déclaration d’intégrité académique et d’anti-plagiat
-
-En validant individuellement la présente fiche, chaque membre s’engage à respecter les principes suivants :
-
-1. Comprendre et justifier les décisions de conception, les choix techniques et les mécanismes de sécurité retenus pour EduSecure.
-
-2. Ne reprendre aucun code, schéma, diagramme ou passage documentaire provenant d’un autre groupe de l’atelier sans autorisation ni attribution appropriée.
-
-3. Citer les ressources externes exploitées, notamment les documentations techniques, les bibliothèques open source, les spécifications cryptographiques et les publications scientifiques.
-
-4. Déclarer de manière transparente les contributions des outils d’intelligence artificielle aux analyses, aux documents et au code.
-
-5. Relire, vérifier et adapter les résultats générés par l’intelligence artificielle au contexte du projet.
-
-6. Être capable d’expliquer les parties dont il assume la responsabilité lors des points de contrôle et des présentations.
-
-7. Ne présenter aucun résultat de test, de performance ou de sécurité comme validé sans preuve d’exécution.
-
-8. Respecter les règles d’intégrité académique et de propriété intellectuelle applicables au projet.
-
-La responsabilité scientifique, technique et académique des livrables demeure celle du trinôme.
-
----
-
-## 🤖 3. Déclaration de l’usage des intelligences artificielles
-
-L’intelligence artificielle est utilisée comme outil d’assistance à la réflexion, à l’analyse technique, à la structuration documentaire, à la rédaction et à la préparation de propositions de conception.
-
-Son utilisation ne dispense pas les membres du trinôme de comprendre, vérifier et justifier les décisions retenues.
-
-### 3.1 Tableau de transparence IA
-
-| Composant / phase | IA utilisée | Pourcentage estimatif proposé | Rôle de l’IA |
-|---|---|---:|---|
-| **Phase 1A — Cahier des charges** | ChatGPT — GPT-6 | **20 %** | Assistance à la structuration du document, clarification du périmètre, reformulation, rédaction LaTeX et identification des incohérences. |
-| **Phase 1B — Recueil des besoins fonctionnels et SRE** | ChatGPT — GPT-6 | **25 %** | Assistance à l’application de SQUARE, à la formulation des exigences SMART, à l’identification des risques et à la préparation des critères de validation. |
-| **Phase 2 — Cahier conceptuel** | ChatGPT — GPT-6 | **30 %** | Assistance à la modélisation STRIDE, aux cotations OWASP, aux contre-mesures techniques, à l’architecture sécurisée et à la génération des documents et diagrammes LaTeX. |
-
-**Convention de mesure :** les pourcentages de 20 %, 25 % et 30 % constituent des estimations déclaratives proposées. Ils ne résultent pas d’une mesure quantitative vérifiée du contenu généré.
-
-Ils doivent être confrontés aux contributions humaines et aux générations effectives de l’IA, notamment à la rédaction substantielle des livrables, puis corrigés si nécessaire.
-
-### 3.2 Assistance IA — Phase 1A : Cahier des charges
-
-Les principaux domaines d’assistance sont :
-
-- Clarification du périmètre fonctionnel.
-- Structuration des objectifs du projet.
-- Identification des acteurs et des cas d’utilisation.
-- Identification des hypothèses et des contraintes techniques.
-- Étude de la cohérence entre chiffrement et dissimulation.
-- Assistance à la rédaction et à la mise en forme LaTeX.
-- Correction et harmonisation documentaire.
-
-**Pourcentage estimatif proposé : 20 %.**
-
-### 3.3 Assistance IA — Phase 1B : Recueil des besoins fonctionnels et SRE
-
-Dans le cadre de cet atelier, SRE signifie *Security Requirements Engineering*, soit l’ingénierie des exigences de sécurité.
-
-Les principaux domaines d’assistance sont :
-
-- Structuration de la méthodologie SQUARE.
-- Identification des actifs et des objectifs de sécurité.
-- Proposition et reformulation des exigences SMART.
-- Identification des risques applicatifs.
-- Formalisation des arbres d’attaque.
-- Structuration des cas d’abus.
-- Assistance à l’évaluation des risques.
-- Préparation de la matrice de traçabilité.
-- Définition des critères de validation.
-
-**Pourcentage estimatif proposé : 25 %.**
-
-### 3.4 Assistance IA — Phase 2 : Conception sécurisée
-
-| Étape | Nature de l’assistance IA |
+| Élément | Référence |
 |---|---|
-| **1. Objectifs de sécurité** | Structuration des objectifs opérationnels et de leur traçabilité avec les exigences SRE. |
-| **2. Revue de l’application** | Organisation des acteurs, composants, technologies et cas d’utilisation. |
-| **3. Décomposition de l’application** | Proposition de catalogues d’actifs, processus, magasins de données, points d’entrée et frontières de confiance. |
-| **4. Modélisation STRIDE** | Proposition et classification des scénarios de menace contextualisés. |
-| **5. Évaluation des risques** | Assistance à la définition des profils de cotation et au calcul des scores OWASP. |
-| **6. Contre-mesures techniques** | Proposition de protections natives Jakarta EE/WildFly et de mécanismes applicatifs complémentaires. |
-| **7. Architecture sécurisée** | Assistance à la formalisation des diagrammes, principes de sécurité et patrons de conception. |
-| **8. Traçabilité et validation** | Structuration du plan de tests, des risques résiduels et des critères de vérification. |
+| Dépôt du projet | https://github.com/amounaamine222432-create/edusecure-jakartaee-pwa |
+| CI Java/tests/attestation/Gitleaks | `.github/workflows/ci.yml` |
+| Validation et déploiement Azure | `.github/workflows/deploy-azure-prod.yml` |
+| Déploiement Docker et rollback | `deployment/docker/prod/deploy.sh` |
+| Configuration des services Docker PROD | `deployment/docker/prod/compose.yaml` |
+| Déploiement réussi (01/12/2026) | https://github.com/amounaamine222432-create/edusecure-jakartaee-pwa/actions/runs/46734882233 |
+| Déploiement bloqué par échec de validation CI | https://github.com/amounaamine222432-create/edusecure-jakartaee-pwa/actions/runs/46733732235 |
+| Environnement local | Fichier `hosts` de Windows, sorties `curl -k`, `jboss-cli` et configuration Undertow conservées séparément |
+| HTTPS local Azure | Tests et preuves sur VM ; rapport SSL Labs public non encore produit |
 
-L’intelligence artificielle a également contribué à :
+Les données de test et les captures locales doivent être archivées en évitant toute divulgation de jetons, clés privées, fichiers `.env` ou informations d'authentification.
 
-- La génération du code source LaTeX du cahier conceptuel.
-- La production des diagrammes TikZ.
-- La formalisation des matrices STRIDE.
-- La structuration des tableaux techniques.
-- La réorganisation et l’amélioration de la mise en page.
-- L’harmonisation avec les livrables de la phase 1.
+## 6. Intégrité académique et usage de l'IA
 
-**Pourcentage estimatif proposé : 30 %.**
+Les membres s'engagent à comprendre, relire, justifier et tester les contributions. Aucun code, tableau, schéma ou texte emprunté à un autre groupe ne peut être présenté sans attribution appropriée. Les bibliothèques, standards et documentations externes doivent être référencés. Aucun statut « PASS » ou « livré » n'est attribué sans trace suffisante.
 
-Les scénarios, cotations et contre-mesures proposés constituent des éléments de conception. Leur efficacité pratique devra être vérifiée pendant les phases de développement et de validation.
+L'assistance IA peut comprendre la structuration des livrables, la reformulation, les propositions de code et de tests, la revue de risques, les diagrammes et les scripts d'automatisation. Les choix finaux et l'exécution des tests restent sous responsabilité humaine. Les estimations **historiques**, proposées pour les anciens livrables, sont conservées ci-dessous sans les présenter comme des mesures :
 
-### 3.5 Prompts d’accompagnement
+| Livrable historique | Estimation déclarative IA existante | État de mesure |
+|---|---:|---|
+| Phase 1A — Cahier des charges | 20 % | Proposition non mesurée |
+| Phase 1B — Besoins et exigences de sécurité/SRE | 25 % | Proposition non mesurée |
+| Phase 2 — Cahier conceptuel | 30 % | Proposition non mesurée |
+| Phase de déploiement/CI/CD et contributions récentes | À déclarer individuellement | Pas de pourcentage inventé |
 
-Les formulations suivantes synthétisent les catégories d’interactions avec l’intelligence artificielle. Elles sont reformulées et ne constituent pas des transcriptions historiques exactes.
+Les formulations de prompts dans les versions précédentes étaient des **synthèses reformulées**, et non des transcriptions exhaustives. Le trinôme doit compléter la déclaration réelle d'assistance IA pour les travaux récents avant validation académique.
 
-#### P1A — Cahier des charges
+## 7. Approbation et signatures
 
-> Examiner le périmètre d’EduSecure, identifier les ambiguïtés fonctionnelles et techniques, vérifier la cohérence des mécanismes de chiffrement, de watermarking, de fingerprinting et de stéganographie, puis structurer le cahier des charges.
+**Cette version 3.0 est un projet de mise à jour. Aucune approbation, signature électronique ou consentement des collègues n'est présumé.** Les confirmations des versions antérieures relèvent de leur contexte et ne valent pas signature de cette révision.
 
-#### P1B — Ingénierie des exigences de sécurité
-
-> Examiner les besoins fonctionnels et les exigences de sécurité d’EduSecure selon la démarche SQUARE. Identifier les exigences insuffisamment précises et proposer des critères SMART, des cas d’abus et des tests de validation.
-
-#### P2A — Revue et décomposition de l’application
-
-> Structurer la revue de l’application EduSecure et identifier ses composants, actifs, processus, points d’entrée, flux de données, dépendances externes et frontières de confiance.
-
-#### P2B — Modélisation STRIDE
-
-> Appliquer les six catégories STRIDE à l’architecture Jakarta EE 11, à WildFly 42 et aux moteurs de dissimulation. Identifier des menaces contextualisées, notamment la substitution de clés, l’effacement des marquages et la saturation de la Heap Java.
-
-#### P2C — Évaluation et priorisation des risques
-
-> Examiner les limites du modèle DREAD et la pertinence de CVSS et d’OWASP Risk Rating. Proposer une démarche de cotation adaptée au contexte d’EduSecure et expliciter les hypothèses de calcul.
-
-#### P2D — Contre-mesures techniques
-
-> Identifier les mécanismes de sécurité natifs de Jakarta EE, WildFly et Java, puis proposer des contre-mesures applicatives complémentaires adaptées aux menaces identifiées.
-
-#### P2E — Architecture sécurisée
-
-> Proposer une architecture modulaire intégrant les principes de défense en profondeur, de moindre privilège, de validation des entrées et les patrons de conception adaptés aux exigences de sécurité d’EduSecure.
-
-#### P2F — Documentation et mise en page
-
-> Structurer le cahier conceptuel en huit étapes de conception sécurisée. Générer et améliorer le code LaTeX, les tableaux, les diagrammes et la présentation, tout en maintenant la cohérence avec les livrables de la phase 1.
-
-### 3.6 Contrôle humain et vérification
-
-Avant d’intégrer une contribution issue de l’intelligence artificielle au projet, les membres s’engagent à :
-
-- Vérifier sa conformité au cahier des charges.
-- Vérifier sa cohérence avec les exigences SRE.
-- Comprendre et justifier les mécanismes cryptographiques.
-- Examiner la pertinence des scénarios STRIDE.
-- Vérifier les hypothèses et les calculs OWASP.
-- Contrôler les références techniques et bibliographiques.
-- Vérifier la compatibilité des technologies retenues.
-- Tester les propositions de code et de configuration.
-- Documenter les limites et les risques résiduels.
-- Assurer la traçabilité des modifications dans GitHub.
-
----
-
-## ✍️ 4. Signatures et engagements des membres
-
-*Cette section est destinée à être entérinée individuellement par les trois membres. Les mentions de confirmation ci-dessous prennent effet après leur accord réel.*
-
-### Déclaration individuelle
-
-> « Je certifie avoir lu, compris et approuvé la présente fiche d’attribution et la déclaration d’intégrité académique dans sa version 2.0. Je reconnais ma responsabilité dans les travaux du trinôme relatifs aux phases 1 et 2 du projet EduSecure. Je m’engage sur l’exactitude des informations déclarées concernant mes contributions et l’utilisation des outils d’intelligence artificielle. »
-
-### 4.1 OUNI Mouhamed Amine
-
-- **Adresse :** `mouhamedamine.ouni@supcom.tn`
-- **Engagement initial :** 11/11/2026.
-- **Date de validation de la version 2.0 :** 15/11/2026.
-- **Engagement personnel :** ☑ Je souscris à la déclaration ci-dessus.
-- **Validation des phases 1 et 2 :** ☑ Confirmée.
-- **Signature électronique nominative :** `OUNI Mouhamed Amine`
-
-### 4.2 BEN FADHEL Zayd
-
-- **Adresse :** `zayd.benfadhel@supcom.tn`
-- **Engagement initial :** 11/11/2026.
-- **Date de validation de la version 2.0 :** 15/11/2026.
-- **Engagement personnel :** ☑ Je souscris à la déclaration ci-dessus.
-- **Validation des phases 1 et 2 :** ☑ Confirmée.
-- **Signature électronique nominative :** `BEN FADHEL Zayd`
-
-### 4.3 EZZINE Montassar
-
-- **Adresse :** `montassar.ezzine@supcom.tn`
-- **Engagement initial :** 11/11/2026.
-- **Date de validation de la version 2.0 :** 15/11/2026.
-- **Engagement personnel :** ☑ Je souscris à la déclaration ci-dessus.
-- **Validation des phases 1 et 2 :** ☑ Confirmée.
-- **Signature électronique nominative :** `EZZINE Montassar`
-
-### 4.4 Validation collective
-
-Sous réserve de leurs engagements individuels effectifs, les trois membres approuvent :
-
-- ☑ La répartition harmonisée des responsabilités.
-- ☑ Les livrables des phases 1 et 2.
-- ☑ Les décisions de conception sécurisée.
-- ☑ La déclaration relative à l’usage de l’intelligence artificielle.
-- ☑ Les estimations déclaratives proposées de 20 %, 25 % et 30 %, à vérifier au regard des contributions réelles.
-- ☑ Les engagements d’intégrité académique et d’anti-plagiat.
-
-**Date de validation collective prévue :** 15 novembre 2026.
-
-**Version du document :** 2.0.
-
----
-
-## 📅 5. Suivi des mises à jour par phase
-
-| Phase | Livrable / résultat attendu | Usage IA estimatif proposé | Statut |
-|---|---|---:|---|
-| **Phase 1A — Cahier des charges** | `docs/cahier_des_charges.pdf` — V1.1 | 20 % | ✅ Déposé |
-| **Phase 1B — Recueil des besoins SRE** | `docs/recueil_des_besoins.pdf` — V2.0 | 25 % | ✅ Déposé |
-| **Phase 2 — Conception sécurisée** | `docs/cahier_conceptuel.pdf` — V1.4 | 30 % | ✅ Déposé |
-| **Phase 3 — Prototype métier** | Watermarking, fingerprinting, stéganographie et cryptographie | À déclarer | À réaliser |
-| **Phase 4 — Intégration applicative** | API REST Jakarta EE, PostgreSQL, stockage privé et PWA | À déclarer | À réaliser |
-| **Phase 5 — Tests et validation** | Tests fonctionnels, tests de sécurité et démonstration | À déclarer | À réaliser |
-
-### 5.1 Bilan de la phase 1
-
-Les livrables de la première phase définissent :
-
-- Le périmètre fonctionnel d’EduSecure.
-- Les acteurs et leurs responsabilités.
-- L’architecture générale de l’application.
-- Les 21 besoins fonctionnels.
-- Les exigences de sécurité SMART.
-- L’application de la démarche SQUARE.
-- Les arbres d’attaque et les cas d’abus.
-- Le registre initial des risques.
-- Les contraintes cryptographiques et techniques.
-- Les critères de recette et les scénarios de validation.
-
-### 5.2 Bilan de la phase 2
-
-Le cahier conceptuel de conception sécurisée comprend :
-
-| Élément | Quantité |
-|---|---:|
-| Étapes de conception sécurisée | 8 |
-| Objectifs de sécurité | 15 |
-| Actifs identifiés | 20 |
-| Processus logiques | 18 |
-| Magasins de données | 10 |
-| Points d’entrée | 30 |
-| Frontières de confiance | 8 |
-| Scénarios de menace STRIDE | 60 |
-| Cotations initiales des risques | 60 |
-| Principes de conception sécurisée | 25 |
-| Tests de sécurité prévus | 33 |
-
-Le cahier conceptuel comprend également :
-
-- Des diagrammes d’architecture et de déploiement.
-- Des diagrammes de flux de données (DFD).
-- Des diagrammes d’activités.
-- Des diagrammes de gestion des états.
-- Les contre-mesures natives et applicatives.
-- Les patrons de conception sécurisée.
-- Les contrats de sécurité des moteurs de dissimulation.
-- L’identification des risques résiduels.
-
-Les cotations constituent des hypothèses de conception. Les tests de sécurité et les évaluations de performance restent à exécuter pendant la réalisation pratique.
-
-### 5.3 Historique des révisions
-
-| Date | Version | Modification |
+| Membre | Validation de la v3.0 | Date / signature |
 |---|---|---|
-| 11/11/2026 | 1.0 | Identification du trinôme, déclaration initiale d’intégrité académique et déclaration d’usage de l’IA pour la phase 1. |
-| 15/11/2026 | 2.0 | Harmonisation des responsabilités, actualisation des livrables de la phase 1, intégration de la phase 2 et mise à jour des engagements. |
+| OUNI Mouhamed Amine | À confirmer | — |
+| BEN FADHEL Zayd | À confirmer | — |
+| EZZINE Montassar | À confirmer | — |
+
+## 8. Historique des révisions
+
+| Date | Version | Motif |
+|---|---|---|
+| 11/11/2026 | 1.0 | Attribution initiale et engagements d'intégrité académique. |
+| 15/11/2026 | 2.0 | Harmonisation des phases 1 et 2, déclaration IA et suivi des livrables. |
+| 01/12/2026 | 3.0 — projet | Actualisation des lots SecDevOps, IAM et audit/persistance ; séparation entre preuves acquises et éléments restant à valider ; rectification de l'adresse universitaire d'Amine. |
 
 ---
 
-## 📚 6. Références principales
-
-Les travaux du trinôme s’appuient notamment sur les ressources suivantes :
-
-- Supports pédagogiques de sécurité applicative — SUP’COM.
-- Documentation officielle Jakarta EE 11.
-- Documentation officielle WildFly 42.
-- Java Cryptography Architecture (JCA).
-- Java Cryptography Extension (JCE).
-- Web Crypto API — W3C.
-- Security Quality Requirements Engineering (SQUARE) — Carnegie Mellon SEI.
-- Modèle de menaces STRIDE.
-- OWASP Risk Rating Methodology.
-- OWASP Application Security Verification Standard (ASVS).
-- Documentation Apache PDFBox.
-- NIST SP 800-57 — Recommendation for Key Management.
-
-Les références détaillées sont présentées dans les bibliographies des livrables correspondants.
-
----
-
-## 🔗 7. Dépôt GitHub et traçabilité
-
-**Dépôt officiel du projet :**
-
-https://github.com/amounaamine222432-create/edusecure-jakartaee-pwa
-
-**Organisation des livrables :**
-
-- `ATTRIBUTION.md` — Fiche d’attribution et d’intégrité académique.
-- `README.md` — Présentation générale du projet.
-- `docs/cahier_des_charges.pdf` — Phase 1A.
-- `docs/recueil_des_besoins.pdf` — Phase 1B.
-- `docs/cahier_conceptuel.pdf` — Phase 2.
-
-**Commit de publication des trois livrables :** `ab03ca8`
-
-L’historique GitHub permet d’assurer la traçabilité des modifications et des contributions au projet.
-
----
-
-**Engagement final**
-
-Le trinôme n° 6 demeure responsable de l’exactitude des déclarations, de la compréhension des contributions techniques, de la vérification des contenus générés par l’intelligence artificielle et de la validation académique des livrables EduSecure.
-
-**SUP’COM — Année universitaire 2026–2027**
-
-**EduSecure — Trinôme n° 6**
+**EduSecure — SUP'COM, trinôme n° 6.** La validation finale de l'attribution et des contributions demeure collective.
