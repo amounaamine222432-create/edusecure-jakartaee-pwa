@@ -15,7 +15,7 @@ jobs:
   # JOB 1 : Compilation, tests et attestation du WAR
   build-and-test:
     name: Java 25 - Maven - JUnit - WAR
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       contents: read
@@ -71,7 +71,7 @@ jobs:
   # JOB 2 : Detection des secrets
   gitleaks:
     name: Security - Gitleaks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     permissions:
       contents: read
