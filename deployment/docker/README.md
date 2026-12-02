@@ -25,6 +25,17 @@ each DER file without line breaks for the corresponding environment variable.
 For example, OpenSSL can export an Ed25519 PEM key pair to those DER formats
 with `openssl pkcs8` and `openssl pkey -pubout`.
 
+## Run tests in Docker
+
+Run the full Maven verification suite in an isolated Java 25 container. This
+does not start the application stack or require the database and IAM secrets:
+
+```bash
+docker compose -f deployment/docker/compose.test.yaml run --build --rm tests
+```
+
+The API image build also runs `mvn clean verify` before packaging the WAR.
+
 ## Start the stack
 
 From the repository root:

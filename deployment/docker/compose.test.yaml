@@ -1,0 +1,7 @@
+name: edusecure-tests
+
+services:
+  tests:
+    build:
+      context: ../..
+      dockerfile: deployment/docker/test.Dockerfile
