@@ -17,6 +17,7 @@ public final class DocumentService {
 
     public record DocumentRecord(
             UUID id,
+            UUID ownerId,
             String filename,
             String sha256,
             long size
@@ -28,7 +29,7 @@ public final class DocumentService {
         NOT_FOUND
     }
 
-    public DocumentRecord issue(String filename, byte[] content) {
+    public DocumentRecord issue(String filename, byte[] content, UUID ownerId) {
 
         if (filename == null
                 || filename.isBlank()
@@ -41,6 +42,10 @@ public final class DocumentService {
                     "Invalid filename");
         }
 
+        if (ownerId == null) {
+            throw new IllegalArgumentException("Document owner is required");
+        }
+
         if (content == null
                 || !DocumentValidator.isValidSize(content.length)) {
             throw new IllegalArgumentException(
@@ -49,6 +54,7 @@ public final class DocumentService {
 
         DocumentRecord record = new DocumentRecord(
                 UUID.randomUUID(),
+                ownerId,
                 filename,
                 sha256(content),
                 content.length
@@ -59,10 +65,14 @@ public final class DocumentService {
         return record;
     }
 
-    public VerificationStatus verify(UUID id, byte[] content) {
+    public VerificationStatus verify(UUID id,
+                                     byte[] content,
+                                     UUID requesterId,
+                                     boolean administrator) {
 
         if (id == null
                 || content == null
+                || requesterId == null
                 || !DocumentValidator.isValidSize(content.length)) {
             throw new IllegalArgumentException(
                     "Invalid document");
@@ -70,7 +80,8 @@ public final class DocumentService {
 
         DocumentRecord record = documents.get(id);
 
-        if (record == null) {
+        if (record == null
+                || (!administrator && !record.ownerId().equals(requesterId))) {
             return VerificationStatus.NOT_FOUND;
         }
 

@@ -1,5 +1,5 @@
 # --- Stage 1: Build multi-module Maven reactor ---
-FROM maven:3.9-eclipse-temurin-21 AS builder
+FROM maven:3.9.11-eclipse-temurin-25 AS builder
 WORKDIR /workspace
 
 COPY backend/pom.xml ./pom.xml
@@ -26,11 +26,12 @@ COPY --from=builder /workspace/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT
 COPY frontend/pwa /opt/jboss/wildfly/pwa
 
 COPY deployment/wildfly/dev/edusecure-dev.properties /opt/jboss/wildfly/standalone/configuration/edusecure-dev.properties
-COPY deployment/wildfly/dev/*.cli /opt/jboss/wildfly/cli-dev/
-RUN sed -i 's|C:/edusecure/pwa|/opt/jboss/wildfly/pwa|g' /opt/jboss/wildfly/cli-dev/*.cli \
-    && sed -i 's|host\.path=C:/edusecure/pwa|host.path=/opt/jboss/wildfly/pwa|g' /opt/jboss/wildfly/standalone/configuration/edusecure-dev.properties
+COPY deployment/wildfly/dev/configure-dev.cli /opt/jboss/wildfly/cli-dev/
+RUN sed -i 's|host\.path=C:/edusecure/pwa|host.path=/opt/jboss/wildfly/pwa|g' /opt/jboss/wildfly/standalone/configuration/edusecure-dev.properties
 
-RUN /opt/jboss/wildfly/bin/jboss-cli.sh --connect --command="embed-server --std-out=echo --properties=/opt/jboss/wildfly/standalone/configuration/edusecure-dev.properties, run-batch --file=/opt/jboss/wildfly/cli-dev/default-host-dev.cli, run-batch --file=/opt/jboss/wildfly/cli-dev/add-host-dev.cli, run-batch --file=/opt/jboss/wildfly/cli-dev/add-api-dev.cli, stop-embedded-server" \
+RUN /opt/jboss/wildfly/bin/jboss-cli.sh \
+    --properties=/opt/jboss/wildfly/standalone/configuration/edusecure-dev.properties \
+    --file=/opt/jboss/wildfly/cli-dev/configure-dev.cli \
     && chown -R jboss:root /opt/jboss/wildfly
 
 USER jboss
