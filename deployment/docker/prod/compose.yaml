@@ -3,6 +3,9 @@ services:
   api:
     image: ${API_IMAGE:?API_IMAGE is required}
     restart: unless-stopped
+    mem_limit: 1536m
+    cpus: "1.5"
+    pids_limit: 256
     expose:
       - "8080"
     security_opt:
