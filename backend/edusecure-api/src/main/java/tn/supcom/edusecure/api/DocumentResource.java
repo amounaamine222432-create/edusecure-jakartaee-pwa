@@ -1,17 +1,16 @@
-
 package tn.supcom.edusecure.api;
 
 import jakarta.annotation.security.RolesAllowed;
-
+import jakarta.enterprise.context.RequestScoped;
+import jakarta.inject.Inject;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
-
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
-
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
@@ -19,38 +18,43 @@ import jakarta.ws.rs.core.SecurityContext;
 import java.util.Base64;
 import java.util.UUID;
 
+@RequestScoped
 @Path("/documents")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
 public class DocumentResource {
 
-    private static final DocumentService SERVICE =
-            new DocumentService();
+    @Inject
+    AuditRuntime runtime;
 
-    /**
-     * Issues a document.
-     *
-     * POST /api/documents
-     *
-     * Access is restricted to the ISSUER role.
-     */
+    @Context
+    HttpServletRequest request;
+
     @POST
     @RolesAllowed("ISSUER")
-    public Response issue(JsonObject body,
-                          @Context SecurityContext securityContext) {
+    public Response issue(
+            JsonObject body,
+            @Context SecurityContext securityContext) {
 
         try {
             if (body == null) {
-                return error(400, "Missing JSON body");
+                return ProblemResponses.build(400);
             }
 
-            String filename = body.getString("filename");
-            String encoded = body.getString("contentBase64");
+            UUID ownerId = currentUserId(securityContext);
 
+            String filename = body.getString("filename", null);
+            String encoded = body.getString("contentBase64", null);
             byte[] content = decode(encoded);
 
             DocumentService.DocumentRecord result =
-                    SERVICE.issue(filename, content, currentUserId(securityContext));
+                    runtime.issue(filename, content, ownerId);
+
+            if (runtime.issuanceAuditedTransactionally()) {
+                request.setAttribute("audit.committed", Boolean.TRUE);
+            }
+
+            request.setAttribute("audit.resource", result.id());
 
             JsonObject response = Json.createObjectBuilder()
                     .add("id", result.id().toString())
@@ -67,50 +71,55 @@ public class DocumentResource {
                  NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Invalid document or data");
+            return ProblemResponses.build(400);
         }
     }
 
-    /**
-     * Verifies a document's integrity.
-     *
-     * POST /api/documents/verify
-     *
-     * Compares the supplied document's SHA-256 digest
-     * with the digest stored in memory.
-     */
     @POST
     @Path("/verify")
     @RolesAllowed({"ADMIN", "ISSUER", "TEACHER", "STUDENT"})
-    public Response verify(JsonObject body,
-                           @Context SecurityContext securityContext) {
+    public Response verify(
+            JsonObject body,
+            @Context SecurityContext securityContext) {
 
         try {
             if (body == null) {
-                return error(400, "Missing JSON body");
+                return ProblemResponses.build(400);
             }
 
-            UUID id = UUID.fromString(
-                    body.getString("documentId")
+            UUID requesterId = currentUserId(securityContext);
+
+            UUID documentId = UUID.fromString(
+                    body.getString("documentId", "")
             );
 
             byte[] content = decode(
-                    body.getString("contentBase64")
+                    body.getString("contentBase64", null)
             );
 
+            request.setAttribute("audit.resource", documentId);
+
             DocumentService.VerificationStatus result =
-                    SERVICE.verify(
-                            id,
+                    runtime.documents().verify(
+                            documentId,
                             content,
-                            currentUserId(securityContext),
-                            securityContext.isUserInRole("ADMIN"));
+                            requesterId,
+                            securityContext.isUserInRole("ADMIN")
+                    );
 
             if (result == DocumentService.VerificationStatus.NOT_FOUND) {
-                return error(404, "Document not found");
+                return ProblemResponses.build(404);
             }
 
             boolean valid =
                     result == DocumentService.VerificationStatus.VALID;
+
+            if (!valid) {
+                request.setAttribute(
+                        "audit.outcome",
+                        tn.supcom.edusecure.audit.AuditChain.Outcome.INVALID
+                );
+            }
 
             JsonObject response = Json.createObjectBuilder()
                     .add("valid", valid)
@@ -122,48 +131,27 @@ public class DocumentResource {
                  NullPointerException |
                  ClassCastException exception) {
 
-            return error(400, "Invalid verification request");
+            return ProblemResponses.build(400);
         }
     }
 
-    /**
-     * Decodes Base64 content.
-     *
-     * The maximum size is checked before decoding
-     * to limit memory allocation.
-     * DocumentService then validates the decoded size.
-     */
     private static byte[] decode(String encoded) {
 
-        if (encoded == null
-                || encoded.length() > 14_000_000) {
-
-            throw new IllegalArgumentException(
-                    "Invalid Base64 content");
+        if (encoded == null || encoded.length() > 14_000_000) {
+            throw new IllegalArgumentException("Invalid Base64 content");
         }
 
         return Base64.getDecoder().decode(encoded);
     }
 
-    /**
-     * Builds a JSON error response.
-     */
-    private static Response error(int status, String message) {
+    private static UUID currentUserId(SecurityContext context) {
 
-        JsonObject response = Json.createObjectBuilder()
-                .add("error", message)
-                .build();
-
-        return Response.status(status)
-                .entity(response)
-                .build();
-    }
-
-    private static UUID currentUserId(SecurityContext securityContext) {
-        if (securityContext.getUserPrincipal() == null) {
-            throw new IllegalArgumentException("Authenticated user is required");
+        if (context == null || context.getUserPrincipal() == null) {
+            throw new jakarta.ws.rs.NotAuthorizedException("Bearer");
         }
+
         return UUID.fromString(
-                securityContext.getUserPrincipal().getName());
+                context.getUserPrincipal().getName()
+        );
     }
 }

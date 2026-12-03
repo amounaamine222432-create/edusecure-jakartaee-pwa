@@ -1,19 +1,27 @@
-
 package tn.supcom.edusecure.api;
 
 import tn.supcom.edusecure.common.DocumentValidator;
+import tn.supcom.edusecure.persistence.DocumentStore;
+import tn.supcom.edusecure.persistence.MemoryDocumentStore;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.function.Consumer;
 
 public final class DocumentService {
 
-    private final ConcurrentMap<UUID, DocumentRecord> documents =
-            new ConcurrentHashMap<>();
+    private final DocumentStore documents;
+
+    public DocumentService() {
+        this(new MemoryDocumentStore());
+    }
+
+    public DocumentService(DocumentStore documents) {
+        this.documents = Objects.requireNonNull(documents);
+    }
 
     public record DocumentRecord(
             UUID id,
@@ -29,7 +37,21 @@ public final class DocumentService {
         NOT_FOUND
     }
 
-    public DocumentRecord issue(String filename, byte[] content, UUID ownerId) {
+    public DocumentRecord issue(
+            String filename,
+            byte[] content,
+            UUID ownerId) {
+
+        return issue(filename, content, ownerId, documents::insert);
+    }
+
+    DocumentRecord issue(
+            String filename,
+            byte[] content,
+            UUID ownerId,
+            Consumer<DocumentStore.Entry> writer) {
+
+        Objects.requireNonNull(writer);
 
         if (filename == null
                 || filename.isBlank()
@@ -38,12 +60,12 @@ public final class DocumentService {
                 || filename.contains("\\")
                 || filename.contains("\r")
                 || filename.contains("\n")) {
-            throw new IllegalArgumentException(
-                    "Invalid filename");
+            throw new IllegalArgumentException("Invalid filename");
         }
 
         if (ownerId == null) {
-            throw new IllegalArgumentException("Document owner is required");
+            throw new IllegalArgumentException(
+                    "Document owner is required");
         }
 
         if (content == null
@@ -60,28 +82,38 @@ public final class DocumentService {
                 content.length
         );
 
-        documents.put(record.id(), record);
+        DocumentStore.Entry entry = new DocumentStore.Entry(
+                record.id(),
+                record.ownerId(),
+                record.filename(),
+                record.sha256(),
+                record.size()
+        );
+
+        writer.accept(entry);
 
         return record;
     }
 
-    public VerificationStatus verify(UUID id,
-                                     byte[] content,
-                                     UUID requesterId,
-                                     boolean administrator) {
+    public VerificationStatus verify(
+            UUID id,
+            byte[] content,
+            UUID requesterId,
+            boolean administrator) {
 
         if (id == null
                 || content == null
                 || requesterId == null
                 || !DocumentValidator.isValidSize(content.length)) {
-            throw new IllegalArgumentException(
-                    "Invalid document");
+            throw new IllegalArgumentException("Invalid document");
         }
 
-        DocumentRecord record = documents.get(id);
+        DocumentStore.Entry record = documents.find(id);
 
         if (record == null
-                || (!administrator && !record.ownerId().equals(requesterId))) {
+                || record.ownerId() == null
+                || (!administrator
+                    && !record.ownerId().equals(requesterId))) {
             return VerificationStatus.NOT_FOUND;
         }
 
@@ -96,15 +128,13 @@ public final class DocumentService {
     }
 
     private static String sha256(byte[] content) {
-        return HexFormat.of()
-                .formatHex(sha256Bytes(content));
+        return HexFormat.of().formatHex(sha256Bytes(content));
     }
 
     private static byte[] sha256Bytes(byte[] content) {
         try {
             return MessageDigest.getInstance("SHA-256")
                     .digest(content);
-
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(
                     "SHA-256 is unavailable", e);
