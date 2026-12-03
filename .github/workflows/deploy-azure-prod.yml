@@ -131,7 +131,7 @@ jobs:
           set -euo pipefail
           test -n "$SSH_USER" && test -n "$API_DIGEST" && test -n "$WEB_DIGEST"
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'mkdir -p ~/edusecure-prod'
-          scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes deployment/docker/prod/compose.yaml "$SSH_USER@$SSH_HOST:edusecure-prod/compose.yaml"
+          scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes deployment/docker/prod/compose.yaml "$SSH_USER@$SSH_HOST:edusecure-prod/compose.yaml.next"
           API_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edusecure-api@$API_DIGEST"
           WEB_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edusecure-web@$WEB_DIGEST"
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
