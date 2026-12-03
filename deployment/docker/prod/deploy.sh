@@ -4,6 +4,8 @@ umask 077
 
 APP_DIR="${APP_DIR:-$HOME/edusecure-prod}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:18080/api/health}"
+COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-edusecure-prod}"
+export COMPOSE_PROJECT_NAME
 COMPOSE="$APP_DIR/compose.yaml"
 NEXT_COMPOSE="$APP_DIR/compose.yaml.next"
 ENV_FILE="$APP_DIR/.env"
