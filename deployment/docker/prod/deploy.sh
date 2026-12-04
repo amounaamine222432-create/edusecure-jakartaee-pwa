@@ -101,6 +101,36 @@ printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' \
 
 chmod 600 "$NEW_ENV"
 
+# Fail before changing the active release when secrets have not been provisioned.
+SECRET_FILE="$APP_DIR/secrets/api.env"
+if [ ! -s "$SECRET_FILE" ]; then
+  echo "Required API secrets file is missing; deployment refused." >&2
+  exit 4
+fi
+SECRET_MODE="$(stat -c '%a' "$SECRET_FILE")"
+if (( (8#$SECRET_MODE & 8#077) != 0 )); then
+  echo "API secrets file permissions are too broad; deployment refused." >&2
+  exit 4
+fi
+if [ "$(stat -c '%u' "$SECRET_FILE")" != "$(id -u)" ]; then
+  echo "API secrets file must belong to the deploy user." >&2
+  exit 4
+fi
+for name in EDUSECURE_STORAGE EDUSECURE_DB_URL EDUSECURE_DB_USER EDUSECURE_DB_PASSWORD \
+            EDUSECURE_BOOTSTRAP_ADMIN_EMAIL EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD \
+            EDUSECURE_PASETO_PRIVATE_KEY EDUSECURE_PASETO_PUBLIC_KEY \
+            EDUSECURE_AUDIT_KEY EDUSECURE_AUDIT_JDBC_URL \
+            EDUSECURE_AUDIT_DB_USER EDUSECURE_AUDIT_DB_PASSWORD; do
+  if ! grep -Eq "^${name}=.+" "$SECRET_FILE"; then
+    echo "Missing configured variable: $name" >&2
+    exit 4
+  fi
+done
+if ! grep -qx 'EDUSECURE_STORAGE=postgres' "$SECRET_FILE"; then
+  echo 'Production audit must use PostgreSQL.' >&2
+  exit 4
+fi
+
 echo "Validating candidate Compose..."
 
 docker compose --env-file "$NEW_ENV" \
