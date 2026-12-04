@@ -39,6 +39,9 @@ public class PasetoAuthenticationMechanism implements HttpAuthenticationMechanis
             throws AuthenticationException {
         String authorization = request.getHeader("Authorization");
         if (authorization == null) {
+            if (requiresAuthentication(request)) {
+                return unauthorized(context);
+            }
             return context.doNothing();
         }
         int separator = authorization.indexOf(' ');
@@ -62,6 +65,25 @@ public class PasetoAuthenticationMechanism implements HttpAuthenticationMechanis
         } catch (InvalidPasetoTokenException exception) {
             return unauthorized(context);
         }
+    }
+
+    private static boolean requiresAuthentication(
+            HttpServletRequest request) {
+
+        String path = request.getRequestURI()
+                .substring(request.getContextPath().length());
+
+        return matchesPath(path, "/api/iam/me")
+                || matchesPath(path, "/api/iam/users")
+                || matchesPath(path, "/api/iam/roles")
+                || matchesPath(path, "/api/documents");
+    }
+
+    private static boolean matchesPath(
+            String path, String protectedPath) {
+
+        return path.equals(protectedPath)
+                || path.startsWith(protectedPath + "/");
     }
 
     private static AuthenticationStatus unauthorized(HttpMessageContext context) {

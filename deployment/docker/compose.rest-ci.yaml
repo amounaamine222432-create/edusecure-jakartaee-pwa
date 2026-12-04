@@ -1,0 +1,13 @@
+services:
+  api:
+    ports:
+      - "127.0.0.1:18081:8080"
+
+    # Non-integrated JASPI for identities managed by EduSecure IAM.
+    # Applied only to the isolated REST CI container.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        /opt/jboss/wildfly/bin/jboss-cli.sh --commands="embed-server,/subsystem=undertow/application-security-domain=other:write-attribute(name=integrated-jaspi,value=false)"
+        exec /opt/jboss/api-entrypoint.sh
