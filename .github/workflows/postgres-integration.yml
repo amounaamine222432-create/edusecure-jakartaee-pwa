@@ -1,0 +1,93 @@
+name: EduSecure PostgreSQL Integration
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-integration:
+    name: PostgreSQL - Audit Transaction - JUnit
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_test_only
+          POSTGRES_DB: edusecure_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d edusecure_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGDATABASE: edusecure_test
+      PGUSER: postgres
+      PGPASSWORD: postgres_test_only
+
+      EDUSECURE_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/edusecure_test
+      EDUSECURE_TEST_DB_USER: edusecure_app
+      EDUSECURE_TEST_DB_PASSWORD: edusecure_test_only
+      EDUSECURE_TEST_ADMIN_USER: postgres
+      EDUSECURE_TEST_ADMIN_PASSWORD: postgres_test_only
+      EDUSECURE_TEST_ENABLE_FAULT_INJECTION: 'true'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: 'backend/**/pom.xml'
+
+      - name: Install PostgreSQL client if needed
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+
+      - name: Create isolated application role
+        run: |
+          psql -v ON_ERROR_STOP=1 -c \
+            "CREATE ROLE edusecure_app LOGIN PASSWORD 'edusecure_test_only';"
+
+      - name: Initialize isolated schema
+        run: |
+          psql -v ON_ERROR_STOP=1 \
+            -f deployment/postgresql/schema.sql
+
+      - name: Verify PostgreSQL permissions
+        run: |
+          psql -v ON_ERROR_STOP=1 \
+            -f deployment/postgresql/permission-tests.sql
+
+      - name: Run PostgreSQL integration tests
+        working-directory: backend
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -pl edusecure-persistence \
+            -am test
+
+      - name: Verify database state
+        if: success()
+        run: |
+          psql -v ON_ERROR_STOP=1 -c \
+            "SELECT COUNT(*) AS document_count FROM edusecure.document;"
+
+          psql -v ON_ERROR_STOP=1 -c \
+            "SELECT COUNT(*) AS audit_count FROM edusecure.audit_event;"
