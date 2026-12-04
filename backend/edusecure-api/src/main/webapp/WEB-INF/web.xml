@@ -7,25 +7,82 @@
 
     <display-name>EduSecure API</display-name>
 
-    <!-- Protects the document issuance API. -->
+    <!-- Document issuance: ISSUER only -->
     <security-constraint>
-
         <web-resource-collection>
             <web-resource-name>Document Issuance</web-resource-name>
-
             <url-pattern>/api/documents</url-pattern>
             <http-method>POST</http-method>
         </web-resource-collection>
-
         <auth-constraint>
             <role-name>ISSUER</role-name>
         </auth-constraint>
-
     </security-constraint>
 
-    <!-- Role authorized to issue documents. -->
+    <!-- Document verification: authenticated users -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>Document Verification</web-resource-name>
+            <url-pattern>/api/documents/verify</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>ADMIN</role-name>
+            <role-name>ISSUER</role-name>
+            <role-name>TEACHER</role-name>
+            <role-name>STUDENT</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <!-- Own profile: authenticated users -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>IAM Profile</web-resource-name>
+            <url-pattern>/api/iam/me</url-pattern>
+            <url-pattern>/api/iam/me/*</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>ADMIN</role-name>
+            <role-name>ISSUER</role-name>
+            <role-name>TEACHER</role-name>
+            <role-name>STUDENT</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <!-- User administration: ADMIN only -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>IAM User Administration</web-resource-name>
+            <url-pattern>/api/iam/users</url-pattern>
+            <url-pattern>/api/iam/users/*</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>ADMIN</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <!-- Role administration: ADMIN only -->
+    <security-constraint>
+        <web-resource-collection>
+            <web-resource-name>IAM Role Administration</web-resource-name>
+            <url-pattern>/api/iam/roles</url-pattern>
+            <url-pattern>/api/iam/roles/*</url-pattern>
+        </web-resource-collection>
+        <auth-constraint>
+            <role-name>ADMIN</role-name>
+        </auth-constraint>
+    </security-constraint>
+
+    <security-role>
+        <role-name>ADMIN</role-name>
+    </security-role>
     <security-role>
         <role-name>ISSUER</role-name>
+    </security-role>
+    <security-role>
+        <role-name>TEACHER</role-name>
+    </security-role>
+    <security-role>
+        <role-name>STUDENT</role-name>
     </security-role>
 
 </web-app>
