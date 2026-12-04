@@ -22,3 +22,5 @@ node_modules/
 *.credential-store
 *.env.local
 *.env.production
+
+deployment/docker/prod/secrets/

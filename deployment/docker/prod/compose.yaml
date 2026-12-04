@@ -11,8 +11,10 @@ services:
       - "8080"
     security_opt:
       - no-new-privileges:true
+    # Provision separately on Azure, mode 0600. Never commit this file.
+    env_file:
+      - ./secrets/api.env
     environment:
-      # Do not configure the development BASIC account in production.
       TZ: UTC
     networks:
       - internal

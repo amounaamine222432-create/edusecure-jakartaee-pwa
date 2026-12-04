@@ -1,0 +1,4 @@
+embed-server --std-out=discard
+/subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-class-name=org.postgresql.Driver)
+/subsystem=datasources/data-source=EduSecureDS:add(jndi-name="java:/jdbc/EduSecureDS",driver-name=postgresql,connection-url="${env.EDUSECURE_AUDIT_JDBC_URL}",user-name="${env.EDUSECURE_AUDIT_DB_USER}",credential-reference={clear-text="${env.EDUSECURE_AUDIT_DB_PASSWORD}"},jta=false,enabled=true)
+stop-embedded-server
