@@ -3,6 +3,7 @@
     <resources><resource-root path="postgresql.jar"/></resources>
     <dependencies>
         <module name="java.sql"/>
+        <module name="java.management"/>
         <module name="jakarta.transaction.api"/>
     </dependencies>
 </module>
