@@ -1,0 +1,104 @@
+name: EduSecure REST Security - WildFly
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rest-security:
+    name: WildFly - IAM - RBAC - IDOR
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate ephemeral test credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import os
+          import secrets
+          from pathlib import Path
+
+          values = {
+              "EDUSECURE_POSTGRES_ADMIN_PASSWORD": secrets.token_urlsafe(24),
+              "EDUSECURE_DB_PASSWORD": secrets.token_urlsafe(24),
+              "EDUSECURE_BOOTSTRAP_ADMIN_EMAIL": "admin@rest-ci.invalid",
+              "EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD": secrets.token_urlsafe(24),
+              "EDUSECURE_STORAGE": "memory",
+          }
+
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for name, value in values.items():
+                  out.write(f"{name}={value}\n")
+          PY
+
+          openssl genpkey -algorithm Ed25519 -out /tmp/rest-ci-key.pem
+          openssl pkey -in /tmp/rest-ci-key.pem \
+            -pubout -out /tmp/rest-ci-public.pem
+
+          {
+            echo "EDUSECURE_PASETO_PRIVATE_KEY=$(openssl pkey -in /tmp/rest-ci-key.pem -outform DER | base64 -w0)"
+            echo "EDUSECURE_PASETO_PUBLIC_KEY=$(openssl pkey -pubin -in /tmp/rest-ci-public.pem -outform DER | base64 -w0)"
+          } >> "$GITHUB_ENV"
+
+          rm -f /tmp/rest-ci-key.pem /tmp/rest-ci-public.pem
+
+      - name: Start isolated PostgreSQL and WildFly
+        run: |
+          docker compose -p edusecure-rest-ci \
+            -f deployment/docker/compose.yaml \
+            -f deployment/docker/compose.rest-ci.yaml \
+            up -d --build db api
+
+      - name: Verify API readiness
+        run: |
+          ready=0
+
+          for attempt in $(seq 1 90); do
+            if curl --silent --fail \
+              --max-time 3 \
+              -H "Host: api" \
+              http://127.0.0.1:18081/api/health \
+              | grep -q '"status":"UP"'; then
+              ready=1
+              break
+            fi
+
+            sleep 3
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "WildFly failed to become healthy"
+            docker compose -p edusecure-rest-ci \
+              -f deployment/docker/compose.yaml \
+              -f deployment/docker/compose.rest-ci.yaml \
+              logs --tail=120 api
+            exit 1
+          fi
+
+      - name: Run real REST authorization tests
+        run: python3 tests/rest_security_wildfly.py
+
+      - name: Show isolated container status
+        if: always()
+        run: |
+          docker compose -p edusecure-rest-ci \
+            -f deployment/docker/compose.yaml \
+            -f deployment/docker/compose.rest-ci.yaml \
+            ps
+
+      - name: Remove isolated containers and volumes
+        if: always()
+        run: |
+          docker compose -p edusecure-rest-ci \
+            -f deployment/docker/compose.yaml \
+            -f deployment/docker/compose.rest-ci.yaml \
+            down -v --remove-orphans
