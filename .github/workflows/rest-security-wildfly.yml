@@ -87,6 +87,42 @@ jobs:
       - name: Run real REST authorization tests
         run: python3 tests/rest_security_wildfly.py
 
+      - name: Diagnose WildFly REST failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== ALL CONTAINERS ==="
+          docker compose -p edusecure-rest-ci \
+            -f deployment/docker/compose.yaml \
+            -f deployment/docker/compose.rest-ci.yaml \
+            ps -a
+
+          echo "=== WILDFLY LOGS ==="
+          docker compose -p edusecure-rest-ci \
+            -f deployment/docker/compose.yaml \
+            -f deployment/docker/compose.rest-ci.yaml \
+            logs --no-color --tail=180 api
+
+          echo "=== HTTP ROUTE PROBES ==="
+          for path in /api/health /api/iam/me /api/documents; do
+            echo "Testing $path"
+            curl --silent --show-error \
+              --max-time 5 \
+              -H "Host: api" \
+              -D - -o /dev/null \
+              "http://127.0.0.1:18081$path" || true
+          done
+
+          echo "=== IAM LOGIN PROBE ==="
+          curl --silent --show-error \
+            --max-time 5 \
+            -H "Host: api" \
+            -H "Content-Type: application/json" \
+            -X POST \
+            --data '{"email":"none@rest-ci.invalid","password":"invalid"}' \
+            -D - -o /dev/null \
+            http://127.0.0.1:18081/api/iam/login || true
+
       - name: Show isolated container status
         if: always()
         run: |
