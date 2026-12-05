@@ -22,6 +22,13 @@ COPY --chown=1000:0 artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war ${JBOSS_HOME}
 COPY --chown=1000:0 deployment/docker/api-entrypoint.sh /opt/jboss/api-entrypoint.sh
 COPY --chown=1000:0 deployment/docker/prod/provision-datasource.cli /opt/jboss/provision-datasource.cli
 COPY --chown=1000:0 deployment/docker/prod/api-entrypoint-prod.sh /opt/jboss/api-entrypoint-prod.sh
+# Enforce TLS 1.3 exclusively in WildFly Elytron.
+COPY --chown=1000:0 deployment/docker/prod/harden-tls.cli /opt/jboss/harden-tls.cli
+
+RUN ${JBOSS_HOME}/bin/jboss-cli.sh --file=/opt/jboss/harden-tls.cli \
+    && rm -rf ${JBOSS_HOME}/standalone/configuration/standalone_xml_history \
+    && chown -R 1000:0 ${JBOSS_HOME}/standalone/configuration
+
 USER 1000
 EXPOSE 8080
 ENTRYPOINT ["/bin/sh", "/opt/jboss/api-entrypoint-prod.sh"]
