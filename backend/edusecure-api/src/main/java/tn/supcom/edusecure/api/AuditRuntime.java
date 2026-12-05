@@ -1,4 +1,6 @@
 package tn.supcom.edusecure.api;
+
+import tn.supcom.edusecure.common.SecretProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.annotation.PostConstruct;
 import javax.naming.InitialContext;
@@ -16,7 +18,7 @@ public class AuditRuntime {
     @PostConstruct
     void initialize() {
         String mode=System.getenv().getOrDefault("EDUSECURE_STORAGE","memory");
-        String secret=System.getenv("EDUSECURE_AUDIT_KEY");
+        String secret=SecretProvider.optional("audit-hmac-key", "EDUSECURE_AUDIT_KEY");
         byte[] key;
         if(secret!=null) key=Base64.getDecoder().decode(secret);
         else if(mode.equals("memory")) { key=new byte[32]; new SecureRandom().nextBytes(key); }

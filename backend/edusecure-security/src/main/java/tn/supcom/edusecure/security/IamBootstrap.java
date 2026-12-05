@@ -1,5 +1,7 @@
 package tn.supcom.edusecure.security;
 
+import tn.supcom.edusecure.common.SecretProvider;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.Initialized;
 import jakarta.enterprise.event.Observes;
@@ -31,7 +33,7 @@ public class IamBootstrap {
         String email = IamService.normalizeEmail(
                 requiredEnvironment("EDUSECURE_BOOTSTRAP_ADMIN_EMAIL"));
         String configuredPassword =
-                requiredEnvironment("EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD");
+                SecretProvider.required("bootstrap-admin-password", "EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD");
         UserAccount existing = repository.findByEmail(email).orElse(null);
         if (existing != null) {
             if (!existing.active() || !existing.roles().contains("ADMIN")) {

@@ -20,6 +20,7 @@ RUN ${JBOSS_HOME}/bin/jboss-cli.sh --commands="embed-server,/subsystem=undertow/
     && chown -R 1000:0 ${JBOSS_HOME} && chmod -R g=u ${JBOSS_HOME}
 COPY --chown=1000:0 artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war ${JBOSS_HOME}/standalone/deployments/
 COPY --chown=1000:0 deployment/docker/api-entrypoint.sh /opt/jboss/api-entrypoint.sh
+COPY --chown=1000:0 deployment/docker/prod/provision-credential-store.cli /opt/jboss/provision-credential-store.cli
 COPY --chown=1000:0 deployment/docker/prod/provision-datasource.cli /opt/jboss/provision-datasource.cli
 COPY --chown=1000:0 deployment/docker/prod/api-entrypoint-prod.sh /opt/jboss/api-entrypoint-prod.sh
 # Enforce TLS 1.3 exclusively in WildFly Elytron.
