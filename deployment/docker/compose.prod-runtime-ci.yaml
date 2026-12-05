@@ -21,6 +21,7 @@ services:
       - ${PROD_RUNTIME_ENV_FILE:?required}
     ports:
       - "127.0.0.1:18081:8080"
+      - "127.0.0.1:18443:8443"
     depends_on:
       db:
         condition: service_healthy

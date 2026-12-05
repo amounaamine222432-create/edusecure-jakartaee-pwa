@@ -1,0 +1,15 @@
+embed-server --std-out=echo
+
+batch
+
+/subsystem=elytron/server-ssl-context=applicationSSC:write-attribute(name=protocols,value=["TLSv1.3"])
+
+/subsystem=elytron/server-ssl-context=applicationSSC:write-attribute(name=cipher-suite-names,value="TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256")
+
+run-batch
+
+/subsystem=elytron/server-ssl-context=applicationSSC:read-attribute(name=protocols)
+
+/subsystem=elytron/server-ssl-context=applicationSSC:read-attribute(name=cipher-suite-names)
+
+stop-embedded-server
