@@ -47,15 +47,14 @@ for file in "$STORE_FILE" "$MASTER_FILE"; do
     fi
 done
 
-# Bootstrap the Elytron protection parameter from the mounted file.
-EDUSECURE_CS_PASSWORD="$(cat "$MASTER_FILE")"
-
-if [ -z "$EDUSECURE_CS_PASSWORD" ]; then
-    echo "Empty credential store protection parameter" >&2
+# Reject plaintext master password injection.
+if [ "${EDUSECURE_CS_PASSWORD+x}" = x ]; then
+    echo "Forbidden plaintext master password configuration" >&2
     exit 2
 fi
 
-export EDUSECURE_CS_PASSWORD
+# Elytron retrieves the master password through COMMAND.
+# Never export the master password into the process environment.
 
 # Initialize the credential store before its dependent datasource.
 "${JBOSS_HOME}/bin/jboss-cli.sh" \

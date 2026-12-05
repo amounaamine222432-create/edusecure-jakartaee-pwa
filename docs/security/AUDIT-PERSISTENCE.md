@@ -50,11 +50,17 @@ place breaks historical verification.
    audit repository uses explicit local transactions. Test the connection with
    the WildFly management CLI before deployment. Coordinate this server-specific
    setup with the infrastructure owner; existing CI/CD files remain unchanged.
-4. Set `EDUSECURE_STORAGE=postgres` and `EDUSECURE_AUDIT_KEY` (Base64 of at least 32
-   cryptographically random bytes) in the WildFly process environment through a
-   protected secret mechanism. Generate with `openssl rand -base64 32` in a secure
-   environment; never commit or print a production key in build logs. Use the same
-   key across restarts and nodes. Enable TLS for remote database connections.
+4. Set `EDUSECURE_STORAGE=postgres` and
+   `EDUSECURE_SECRET_MODE=elytron` in production.
+   Provision the `audit-hmac-key` and `audit-db-password`
+   aliases in the application Credential Store.
+   Generate the HMAC key from at least 32 cryptographically
+   random bytes in a protected environment.
+   Never commit or print production credentials.
+   Preserve the same HMAC key across restarts and nodes.
+   Enable TLS for remote database connections.
+   See `deployment/docker/prod/CREDENTIAL-STORE.md`.
+
 5. Build and deploy the WAR with Java 25 and Maven: `mvn -f backend/pom.xml clean verify`.
 
 ## Independent checkpoint operator
@@ -66,21 +72,49 @@ operator must have access to the HMAC key for verification. At initial provision
 only, create a genesis checkpoint with sequence `0`, one space, and 64 zeroes.
 Never reset to genesis after the chain is in use.
 
-After building, run from the repository root (replace the JDBC driver path):
+After building, run `AuditCheckpointCli` using Java 25
+with the complete runtime classpath, including the
+application modules, Elytron and PostgreSQL JDBC dependencies.
+
+The application WAR contains runtime libraries under
+`WEB-INF/lib/` and classes under `WEB-INF/classes/`.
+
+Use an independent execution environment with:
+
+- `EDUSECURE_SECRET_MODE=elytron`
+- `EDUSECURE_AUDIT_JDBC_URL`
+- `EDUSECURE_AUDIT_DB_USER=edusecure_auditor`
+- `/run/secrets/edusecure.cs`
+- `/run/secrets/edusecure-cs-password`
+
+The independent Credential Store contains only:
+
+- `audit-hmac-key`
+- `audit-checkpoint-db-password`
+
+The operator and application must share the same HMAC key,
+but use independent database credentials and master passwords.
+
+Apply `deployment/postgresql/audit-operator.sql` after
+provisioning the dedicated auditor login.
+
+Run the checkpoint CLI with the trusted checkpoint
+and a new destination:
 
 ```sh
-java -cp 'backend/edusecure-security/target/edusecure-security-1.0.0-SNAPSHOT.jar:backend/edusecure-persistence/target/edusecure-persistence-1.0.0-SNAPSHOT.jar:/secure/path/postgresql.jar' \
-  tn.supcom.edusecure.persistence.AuditCheckpointCli \
-  /trusted/latest-checkpoint /trusted/checkpoint-next
+java -cp '/runtime/WEB-INF/classes:/runtime/WEB-INF/lib/*' tn.supcom.edusecure.persistence.AuditCheckpointCli /trusted/latest-checkpoint /trusted/checkpoint-next
 ```
 
-Provide `EDUSECURE_AUDIT_KEY`, `EDUSECURE_AUDIT_JDBC_URL`,
-`EDUSECURE_AUDIT_DB_USER` and `EDUSECURE_AUDIT_DB_PASSWORD` securely to this process.
-The tool verifies the complete chain against the prior trusted checkpoint and
-creates a new file without overwriting an existing one. A verification failure
-returns a nonzero exit status. Publish the new checkpoint to independent immutable
-storage and record it as the latest trusted checkpoint; automate this operational
-step at the agreed cadence. This repository does not provision immutable storage.
+The classpath assumes the WAR has been extracted under
+`/runtime`.
+
+Verification failure returns a nonzero exit status.
+The destination must not already exist.
+
+Publish successful checkpoints to independent immutable storage.
+Never reset an existing chain to genesis.
+
+This repository does not provision immutable storage.
 
 ## IAM handoff
 
