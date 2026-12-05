@@ -3,6 +3,6 @@ if (outcome != success) of /subsystem=datasources/jdbc-driver=postgresql:read-re
     /subsystem=datasources/jdbc-driver=postgresql:add(driver-name=postgresql,driver-module-name=org.postgresql,driver-class-name=org.postgresql.Driver)
 end-if
 if (outcome != success) of /subsystem=datasources/data-source=EduSecureDS:read-resource
-    /subsystem=datasources/data-source=EduSecureDS:add(jndi-name="java:/jdbc/EduSecureDS",driver-name=postgresql,connection-url="${env.EDUSECURE_AUDIT_JDBC_URL}",user-name="${env.EDUSECURE_AUDIT_DB_USER}",credential-reference={clear-text="${env.EDUSECURE_AUDIT_DB_PASSWORD}"},jta=false,enabled=true)
+    /subsystem=datasources/data-source=EduSecureDS:add(jndi-name="java:/jdbc/EduSecureDS",driver-name=postgresql,connection-url="${env.EDUSECURE_AUDIT_JDBC_URL}",user-name="${env.EDUSECURE_AUDIT_DB_USER}",credential-reference={store=EduSecureCS,alias=audit-db-password},jta=false,enabled=true)
 end-if
 stop-embedded-server

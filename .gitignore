@@ -24,3 +24,5 @@ node_modules/
 *.env.production
 
 deployment/docker/prod/secrets/
+__pycache__/
+*.pyc

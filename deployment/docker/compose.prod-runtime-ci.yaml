@@ -18,7 +18,22 @@ services:
   api:
     image: edusecure-prod-runtime-ci:test
     env_file:
-      - ${PROD_RUNTIME_ENV_FILE:?required}
+      - ${PROD_RUNTIME_API_ENV_FILE:?required}
+    environment:
+      EDUSECURE_SECRET_MODE: elytron
+    volumes:
+      - type: bind
+        source: ${PROD_RUNTIME_CS_FILE:?required}
+        target: /run/secrets/edusecure.cs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PROD_RUNTIME_CS_MASTER_FILE:?required}
+        target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:18081:8080"
       - "127.0.0.1:18443:8443"

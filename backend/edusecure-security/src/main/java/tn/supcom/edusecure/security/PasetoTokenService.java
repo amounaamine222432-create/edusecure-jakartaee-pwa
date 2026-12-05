@@ -1,5 +1,7 @@
 package tn.supcom.edusecure.security;
 
+import tn.supcom.edusecure.common.SecretProvider;
+
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
@@ -201,7 +203,10 @@ public class PasetoTokenService {
     }
 
     private static byte[] decodeKey(String environmentName) {
-        String value = System.getenv(environmentName);
+        String value = "EDUSECURE_PASETO_PRIVATE_KEY".equals(environmentName)
+                ? SecretProvider.required(
+                        "paseto-private-key", environmentName)
+                : System.getenv(environmentName);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException(environmentName + " must be configured");
         }

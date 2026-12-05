@@ -13,9 +13,23 @@ services:
       - no-new-privileges:true
     # Provision separately on Azure, mode 0600. Never commit this file.
     env_file:
-      - ./secrets/api.env
+      - ./secrets/api-elytron.env
+    volumes:
+      - type: bind
+        source: ./secrets/edusecure.cs
+        target: /run/secrets/edusecure.cs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/edusecure-cs-password
+        target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       TZ: UTC
+      EDUSECURE_SECRET_MODE: elytron
     networks:
       - internal
 

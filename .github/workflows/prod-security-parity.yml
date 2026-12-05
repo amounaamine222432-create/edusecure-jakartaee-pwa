@@ -113,6 +113,11 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write(f'PROD_RUNTIME_ENV_FILE={p}\n')
           PY
+      - name: Provision disposable Elytron Credential Store
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/provision_ci_credential_store.py
       - name: Start disposable PostgreSQL 17
         shell: bash
         run: |
@@ -203,3 +208,4 @@ jobs:
             docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml down -v --remove-orphans || true
           fi
           rm -f "$RUNNER_TEMP/edusecure-prod-runtime.env"
+          sudo rm -rf -- "$RUNNER_TEMP/edusecure-elytron-ci"
