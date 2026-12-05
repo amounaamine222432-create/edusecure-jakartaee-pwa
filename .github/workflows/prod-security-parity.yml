@@ -26,10 +26,25 @@ jobs:
           ET.parse(p/'postgresql-module.xml')
           for required in ('integrated-jaspi,value=false', 'postgresql-42.7.7.jar', 'api-entrypoint-prod.sh'):
               assert required in dockerfile, required
-          assert './secrets/api.env' in compose
+          assert './secrets/api-elytron.env' in compose
+          assert './secrets/api.env' not in compose
+          assert 'EDUSECURE_SECRET_MODE: elytron' in compose
+          assert '/run/secrets/edusecure.cs' in compose
+          assert '/run/secrets/edusecure-cs-password' in compose
+          assert compose.count('read_only: true') >= 2
+          assert compose.count('create_host_path: false') >= 2
           assert 'EDUSECURE_STORAGE=postgres' in deploy
           assert 'java:/jdbc/EduSecureDS' in cli and 'jta=false' in cli
-          assert 'EDUSECURE_AUDIT_DB_PASSWORD' in cli
+          assert 'store=EduSecureCS,alias=audit-db-password' in cli
+          assert 'EDUSECURE_AUDIT_DB_PASSWORD' not in cli
+          cs=(p/'provision-credential-store.cli').read_text()
+          assert 'credential-store=EduSecureCS' in cs
+          assert 'create=false' in cs
+          assert 'modifiable=false' in cs
+          assert 'keyStoreType=JCEKS' in cs
+          assert 'provision-credential-store.cli' in dockerfile
+          assert 'provision-credential-store.cli' in launcher
+          assert 'Forbidden plaintext secret configuration' in launcher
           for key in ('EDUSECURE_DB_URL','EDUSECURE_DB_USER','EDUSECURE_DB_PASSWORD',
                       'EDUSECURE_BOOTSTRAP_ADMIN_EMAIL','EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD',
                       'EDUSECURE_PASETO_PRIVATE_KEY','EDUSECURE_PASETO_PUBLIC_KEY',
@@ -41,6 +56,9 @@ jobs:
           sh -n deployment/docker/prod/api-entrypoint-prod.sh
           bash -n deployment/docker/prod/deploy.sh
           test ! -e deployment/docker/prod/secrets/api.env
+          test ! -e deployment/docker/prod/secrets/api-elytron.env
+          test ! -e deployment/docker/prod/secrets/edusecure.cs
+          test ! -e deployment/docker/prod/secrets/edusecure-cs-password
   image-build:
     name: Build candidate production API image (no Azure deployment)
     runs-on: ubuntu-24.04
@@ -159,13 +177,19 @@ jobs:
       - name: Diagnostics on failure (no environment dump)
         if: failure()
         run: |
-          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml ps -a || true
+          if [ -n "${PROD_RUNTIME_ENV_FILE:-}" ] && [ -f "$PROD_RUNTIME_ENV_FILE" ]; then
+            docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml ps -a || true
+          fi
           python3 - <<'PYLOG'
           import os
           import subprocess
           from pathlib import Path
 
-          envfile = Path(os.environ["PROD_RUNTIME_ENV_FILE"])
+          envpath = os.environ.get("PROD_RUNTIME_ENV_FILE")
+          if not envpath or not Path(envpath).is_file():
+              print("Runtime configuration not generated; diagnostics skipped.")
+              raise SystemExit(0)
+          envfile = Path(envpath)
 
           secrets = []
           if envfile.exists():
@@ -204,7 +228,7 @@ jobs:
       - name: Remove disposable CI containers and volumes
         if: always()
         run: |
-          if [ -f "$PROD_RUNTIME_ENV_FILE" ]; then
+          if [ -n "${PROD_RUNTIME_ENV_FILE:-}" ] && [ -f "$PROD_RUNTIME_ENV_FILE" ]; then
             docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml down -v --remove-orphans || true
           fi
           rm -f "$RUNNER_TEMP/edusecure-prod-runtime.env"
