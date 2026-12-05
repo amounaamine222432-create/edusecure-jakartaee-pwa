@@ -42,6 +42,16 @@ jobs:
           assert 'create=false' in cs
           assert 'modifiable=false' in cs
           assert 'keyStoreType=JCEKS' in cs
+          assert 'type=COMMAND' in cs
+          assert '/opt/jboss/read-cs-master.sh' in cs
+          assert '${env.EDUSECURE_CS_PASSWORD}' not in cs
+          assert 'export EDUSECURE_CS_PASSWORD' not in launcher
+          assert 'Forbidden plaintext master password configuration' in launcher
+          assert 'COPY --chown=0:0 --chmod=0555' in dockerfile
+          assert 'read-cs-master.sh' in dockerfile
+          reader=(p/'read-cs-master.sh').read_text()
+          assert '/run/secrets/edusecure-cs-password' in reader
+          assert 'cat "$MASTER_FILE"' in reader
           assert 'provision-credential-store.cli' in dockerfile
           assert 'provision-credential-store.cli' in launcher
           assert 'Forbidden plaintext secret configuration' in launcher
@@ -156,6 +166,62 @@ jobs:
           docker compose -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml exec -T db \
             psql -X -U postgres -d edusecure -v ON_ERROR_STOP=1 \
             < deployment/postgresql/schema.sql
+      - name: Initialize independent read-only audit operator
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+
+          python3 - <<'PYAUDIT'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          password = Path(
+              os.environ["CI_AUDITOR_DB_PASSWORD_FILE"]
+          ).read_text()
+
+          if not re.fullmatch(r"[0-9a-f]{64}", password):
+              raise RuntimeError("Invalid generated auditor credential")
+
+          command = [
+              "docker", "compose",
+              "-p", "edusecure-prod-runtime-ci",
+              "-f", "deployment/docker/compose.prod-runtime-ci.yaml",
+              "exec", "-T", "db",
+              "psql", "-X", "-U", "postgres",
+              "-d", "edusecure",
+              "-v", "ON_ERROR_STOP=1",
+          ]
+
+          sql = (
+              "CREATE ROLE edusecure_auditor LOGIN PASSWORD '"
+              + password + "';"
+          )
+
+          subprocess.run(
+              command,
+              input=sql,
+              text=True,
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+              check=True,
+          )
+
+          subprocess.run(
+              command,
+              input=Path(
+                  "deployment/postgresql/audit-operator.sql"
+              ).read_text(),
+              text=True,
+              check=True,
+          )
+
+          print("CI_AUDITOR_DATABASE_ROLE_READY")
+          PYAUDIT
       - name: Start actual production WildFly image
         run: |
           set -euo pipefail
@@ -173,7 +239,17 @@ jobs:
           . "$PROD_RUNTIME_ENV_FILE"
           set +a
           python3 tests/prod_runtime_postgres.py
+          python3 tests/verify_elytron_process_env.py
           python3 tests/rest_security_wildfly.py
+
+      - name: Verify independent Elytron audit checkpoint operator
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+          python3 tests/verify_audit_checkpoint_operator.py
       - name: Diagnostics on failure (no environment dump)
         if: failure()
         run: |

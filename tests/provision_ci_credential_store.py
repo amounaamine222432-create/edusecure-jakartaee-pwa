@@ -104,4 +104,53 @@ with open(os.environ["GITHUB_ENV"], "a") as output:
     output.write(f"PROD_RUNTIME_CS_FILE={store_file}\n")
     output.write(f"PROD_RUNTIME_CS_MASTER_FILE={master_file}\n")
 
+
+# Independent auditor credentials.
+audit_dir = directory / "auditor"
+audit_dir.mkdir(mode=0o700)
+
+audit_master = secrets.token_hex(32)
+audit_password = secrets.token_hex(32)
+
+audit_master_file = audit_dir / "edusecure-cs-password"
+audit_store_file = audit_dir / "edusecure.cs"
+audit_db_password_file = audit_dir / "db-password"
+
+audit_master_file.write_text(audit_master)
+audit_db_password_file.write_text(audit_password)
+
+# Reuse the provisioning tool with an independent store.
+command[-1] = "/lab/auditor/edusecure.cs"
+
+execute(["--create"], [audit_master, audit_master])
+
+execute(
+    ["--add", "audit-checkpoint-db-password"],
+    [audit_master, audit_password, audit_password],
+)
+
+execute(
+    ["--add", "audit-hmac-key"],
+    [
+        audit_master,
+        values["EDUSECURE_AUDIT_KEY"],
+        values["EDUSECURE_AUDIT_KEY"],
+    ],
+)
+
+for file in (
+    audit_master_file,
+    audit_store_file,
+    audit_db_password_file,
+):
+    file.chmod(0o600)
+
+with open(os.environ["GITHUB_ENV"], "a") as output:
+    output.write(f"CI_AUDITOR_DIRECTORY={audit_dir}\n")
+    output.write(f"CI_AUDITOR_CS_FILE={audit_store_file}\n")
+    output.write(f"CI_AUDITOR_MASTER_FILE={audit_master_file}\n")
+    output.write(f"CI_AUDITOR_DB_PASSWORD_FILE={audit_db_password_file}\n")
+
+print("CI_INDEPENDENT_AUDITOR_STORE_READY")
+
 print("CI_CREDENTIAL_STORE_PROVISIONING_SUCCESS")
