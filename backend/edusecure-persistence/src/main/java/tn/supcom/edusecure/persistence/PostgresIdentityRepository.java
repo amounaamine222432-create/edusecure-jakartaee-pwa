@@ -1,5 +1,7 @@
 package tn.supcom.edusecure.persistence;
 
+import tn.supcom.edusecure.common.SecretProvider;
+
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PostConstruct;
@@ -32,7 +34,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(requiredEnvironment("EDUSECURE_DB_URL"));
         config.setUsername(requiredEnvironment("EDUSECURE_DB_USER"));
-        config.setPassword(requiredEnvironment("EDUSECURE_DB_PASSWORD"));
+        config.setPassword(SecretProvider.required("iam-db-password", "EDUSECURE_DB_PASSWORD"));
         config.setPoolName("edusecure-identity");
         config.setMaximumPoolSize(10);
         config.setMinimumIdle(1);

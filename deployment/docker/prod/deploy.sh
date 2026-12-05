@@ -102,32 +102,73 @@ printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' \
 chmod 600 "$NEW_ENV"
 
 # Fail before changing the active release when secrets have not been provisioned.
-SECRET_FILE="$APP_DIR/secrets/api.env"
-if [ ! -s "$SECRET_FILE" ]; then
-  echo "Required API secrets file is missing; deployment refused." >&2
-  exit 4
-fi
-SECRET_MODE="$(stat -c '%a' "$SECRET_FILE")"
-if (( (8#$SECRET_MODE & 8#077) != 0 )); then
-  echo "API secrets file permissions are too broad; deployment refused." >&2
-  exit 4
-fi
+# Validate the candidate Elytron configuration before activation.
+
+SECRET_FILE="$APP_DIR/secrets/api-elytron.env"
+STORE_FILE="$APP_DIR/secrets/edusecure.cs"
+MASTER_FILE="$APP_DIR/secrets/edusecure-cs-password"
+
+for file in "$SECRET_FILE" "$STORE_FILE" "$MASTER_FILE"; do
+
+  if [ ! -f "$file" ] || [ ! -s "$file" ] || [ -L "$file" ]; then
+    echo "Required credential file missing or invalid: $(basename "$file")" >&2
+    exit 4
+  fi
+
+  SECRET_MODE="$(stat -c '%a' "$file")"
+
+  if (( (8#$SECRET_MODE & 8#077) != 0 )); then
+    echo "Credential file permissions are too broad." >&2
+    exit 4
+  fi
+done
+
 if [ "$(stat -c '%u' "$SECRET_FILE")" != "$(id -u)" ]; then
-  echo "API secrets file must belong to the deploy user." >&2
+  echo "API configuration must belong to the deploy user." >&2
   exit 4
 fi
-for name in EDUSECURE_STORAGE EDUSECURE_DB_URL EDUSECURE_DB_USER EDUSECURE_DB_PASSWORD \
-            EDUSECURE_BOOTSTRAP_ADMIN_EMAIL EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD \
-            EDUSECURE_PASETO_PRIVATE_KEY EDUSECURE_PASETO_PUBLIC_KEY \
-            EDUSECURE_AUDIT_KEY EDUSECURE_AUDIT_JDBC_URL \
-            EDUSECURE_AUDIT_DB_USER EDUSECURE_AUDIT_DB_PASSWORD; do
+
+# The production API container runs as UID 1000.
+for file in "$STORE_FILE" "$MASTER_FILE"; do
+  if [ "$(stat -c '%u' "$file")" != 1000 ]; then
+    echo "Credential file must belong to runtime UID 1000." >&2
+    exit 4
+  fi
+
+  if [ "$(stat -c '%a' "$file")" != 600 ] &&
+     [ "$(stat -c '%a' "$file")" != 400 ]; then
+    echo "Credential file requires mode 0600 or 0400." >&2
+    exit 4
+  fi
+done
+
+# Non-confidential application configuration.
+for name in EDUSECURE_STORAGE EDUSECURE_DB_URL EDUSECURE_DB_USER \
+            EDUSECURE_BOOTSTRAP_ADMIN_EMAIL EDUSECURE_PASETO_PUBLIC_KEY \
+            EDUSECURE_AUDIT_JDBC_URL EDUSECURE_AUDIT_DB_USER; do
+
   if ! grep -Eq "^${name}=.+" "$SECRET_FILE"; then
     echo "Missing configured variable: $name" >&2
     exit 4
   fi
 done
+
+# Reject legacy plaintext secrets.
+for name in EDUSECURE_DB_PASSWORD \
+            EDUSECURE_AUDIT_DB_PASSWORD \
+            EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD \
+            EDUSECURE_PASETO_PRIVATE_KEY \
+            EDUSECURE_AUDIT_KEY \
+            EDUSECURE_CS_PASSWORD; do
+
+  if grep -Eq "^${name}=" "$SECRET_FILE"; then
+    echo "Forbidden plaintext secret: $name" >&2
+    exit 4
+  fi
+done
+
 if ! grep -qx 'EDUSECURE_STORAGE=postgres' "$SECRET_FILE"; then
-  echo 'Production audit must use PostgreSQL.' >&2
+  echo "Production requires PostgreSQL storage." >&2
   exit 4
 fi
 
