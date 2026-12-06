@@ -19,8 +19,11 @@
         <module>edusecure-fingerprint</module>
         <module>edusecure-steganography</module>
         <module>edusecure-persistence</module>
+        <module>edusecure-iam-persistence</module>
+        <module>edusecure-auth</module>
         <module>edusecure-security</module>
         <module>edusecure-api</module>
+        <module>edusecure-iam</module>
         <module>edusecure-pwa</module>
     </modules>
 

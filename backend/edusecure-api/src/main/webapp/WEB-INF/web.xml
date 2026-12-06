@@ -1,13 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
-
-<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd"
-         version="6.1">
-
+<?xml version='1.0' encoding='UTF-8'?>
+<web-app xmlns="https://jakarta.ee/xml/ns/jakartaee" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd" version="6.1">
     <display-name>EduSecure API</display-name>
-
-    <!-- Document issuance: ISSUER only -->
     <security-constraint>
         <web-resource-collection>
             <web-resource-name>Document Issuance</web-resource-name>
@@ -18,8 +11,6 @@
             <role-name>ISSUER</role-name>
         </auth-constraint>
     </security-constraint>
-
-    <!-- Document verification: authenticated users -->
     <security-constraint>
         <web-resource-collection>
             <web-resource-name>Document Verification</web-resource-name>
@@ -32,46 +23,6 @@
             <role-name>STUDENT</role-name>
         </auth-constraint>
     </security-constraint>
-
-    <!-- Own profile: authenticated users -->
-    <security-constraint>
-        <web-resource-collection>
-            <web-resource-name>IAM Profile</web-resource-name>
-            <url-pattern>/api/iam/me</url-pattern>
-            <url-pattern>/api/iam/me/*</url-pattern>
-        </web-resource-collection>
-        <auth-constraint>
-            <role-name>ADMIN</role-name>
-            <role-name>ISSUER</role-name>
-            <role-name>TEACHER</role-name>
-            <role-name>STUDENT</role-name>
-        </auth-constraint>
-    </security-constraint>
-
-    <!-- User administration: ADMIN only -->
-    <security-constraint>
-        <web-resource-collection>
-            <web-resource-name>IAM User Administration</web-resource-name>
-            <url-pattern>/api/iam/users</url-pattern>
-            <url-pattern>/api/iam/users/*</url-pattern>
-        </web-resource-collection>
-        <auth-constraint>
-            <role-name>ADMIN</role-name>
-        </auth-constraint>
-    </security-constraint>
-
-    <!-- Role administration: ADMIN only -->
-    <security-constraint>
-        <web-resource-collection>
-            <web-resource-name>IAM Role Administration</web-resource-name>
-            <url-pattern>/api/iam/roles</url-pattern>
-            <url-pattern>/api/iam/roles/*</url-pattern>
-        </web-resource-collection>
-        <auth-constraint>
-            <role-name>ADMIN</role-name>
-        </auth-constraint>
-    </security-constraint>
-
     <security-role>
         <role-name>ADMIN</role-name>
     </security-role>
@@ -84,5 +35,4 @@
     <security-role>
         <role-name>STUDENT</role-name>
     </security-role>
-
 </web-app>

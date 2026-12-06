@@ -36,13 +36,14 @@ public class PostgresIdentityRepository implements IdentityRepository {
         config.setUsername(requiredEnvironment("EDUSECURE_DB_USER"));
         config.setPassword(SecretProvider.required("iam-db-password", "EDUSECURE_DB_PASSWORD"));
         config.setPoolName("edusecure-identity");
+        config.setTransactionIsolation("TRANSACTION_READ_COMMITTED");
         config.setMaximumPoolSize(10);
         config.setMinimumIdle(1);
         config.setConnectionTimeout(5_000);
         config.setInitializationFailTimeout(10_000);
         dataSource = new HikariDataSource(config);
 
-        createSchemaAndRoles();
+        verifySchemaAndRoles();
     }
 
     @PreDestroy
@@ -56,7 +57,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     public Optional<UserAccount> findByEmail(String email) {
         String sql = """
                 SELECT id, email, display_name, password_hash, active
-                FROM iam_users
+                FROM edusecure_iam.iam_users
                 WHERE email = ?
                 """;
         try (Connection connection = dataSource.getConnection();
@@ -76,7 +77,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     public Optional<UserAccount> findById(UUID id) {
         String sql = """
                 SELECT id, email, display_name, password_hash, active
-                FROM iam_users
+                FROM edusecure_iam.iam_users
                 WHERE id = ?
                 """;
         try (Connection connection = dataSource.getConnection();
@@ -99,7 +100,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         }
         String sql = """
                 SELECT id, email, display_name, password_hash, active
-                FROM iam_users
+                FROM edusecure_iam.iam_users
                 ORDER BY email
                 LIMIT ?
                 """;
@@ -123,7 +124,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
                                   String displayName,
                                   String passwordHash) {
         String sql = """
-                INSERT INTO iam_users (id, email, display_name, password_hash)
+                INSERT INTO edusecure_iam.iam_users (id, email, display_name, password_hash)
                 VALUES (?, ?, ?, ?)
                 """;
         UUID id = UUID.randomUUID();
@@ -154,7 +155,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     @Override
     public void updateDisplayName(UUID id, String displayName) {
         updateUserField(
-                "UPDATE iam_users SET display_name = ?, updated_at = now() WHERE id = ?",
+                "UPDATE edusecure_iam.iam_users SET display_name = ?, updated_at = now() WHERE id = ?",
                 displayName,
                 id,
                 "Unable to update user profile");
@@ -163,7 +164,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     @Override
     public void updatePasswordHash(UUID id, String passwordHash) {
         updateUserField(
-                "UPDATE iam_users SET password_hash = ?, updated_at = now() WHERE id = ?",
+                "UPDATE edusecure_iam.iam_users SET password_hash = ?, updated_at = now() WHERE id = ?",
                 passwordHash,
                 id,
                 "Unable to update password");
@@ -174,6 +175,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                lockAdminMutation(connection);
                 if (!userExists(connection, id)) {
                     throw new IllegalArgumentException("User not found");
                 }
@@ -181,7 +183,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
                     preventLastAdminRemoval(connection, id);
                 }
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "UPDATE iam_users SET active = ?, updated_at = now() WHERE id = ?")) {
+                        "UPDATE edusecure_iam.iam_users SET active = ?, updated_at = now() WHERE id = ?")) {
                     statement.setBoolean(1, active);
                     statement.setObject(2, id);
                     statement.executeUpdate();
@@ -200,7 +202,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     public List<String> listRoles() {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT name FROM iam_roles ORDER BY name");
+                     "SELECT name FROM edusecure_iam.iam_roles ORDER BY name");
              ResultSet result = statement.executeQuery()) {
             List<String> roles = new ArrayList<>();
             while (result.next()) {
@@ -216,7 +218,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     public void createRole(String name, String description) {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "INSERT INTO iam_roles (name, description) VALUES (?, ?)")) {
+                     "INSERT INTO edusecure_iam.iam_roles (name, description) VALUES (?, ?)")) {
             statement.setString(1, name);
             statement.setString(2, description);
             statement.executeUpdate();
@@ -232,7 +234,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         }
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "DELETE FROM iam_roles WHERE name = ?")) {
+                     "DELETE FROM edusecure_iam.iam_roles WHERE name = ?")) {
             statement.setString(1, name);
             if (statement.executeUpdate() == 0) {
                 throw new IllegalArgumentException("Role not found");
@@ -247,6 +249,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                lockAdminMutation(connection);
                 if (!userExists(connection, userId)) {
                     throw new IllegalArgumentException("User not found");
                 }
@@ -262,7 +265,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
                 }
 
                 try (PreparedStatement delete = connection.prepareStatement(
-                        "DELETE FROM iam_user_roles WHERE user_id = ?")) {
+                        "DELETE FROM edusecure_iam.iam_user_roles WHERE user_id = ?")) {
                     delete.setObject(1, userId);
                     delete.executeUpdate();
                 }
@@ -284,6 +287,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                lockAdminMutation(connection);
                 Optional<UserAccount> existing = findByEmail(email);
                 if (existing.isPresent()) {
                     if (!existing.get().active()
@@ -297,7 +301,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
 
                 UUID id = UUID.randomUUID();
                 try (PreparedStatement statement = connection.prepareStatement("""
-                        INSERT INTO iam_users (id, email, display_name, password_hash)
+                        INSERT INTO edusecure_iam.iam_users (id, email, display_name, password_hash)
                         VALUES (?, ?, 'EduSecure Administrator', ?)
                         """)) {
                     statement.setObject(1, id);
@@ -316,50 +320,30 @@ public class PostgresIdentityRepository implements IdentityRepository {
         }
     }
 
-    private void createSchemaAndRoles() {
-        try (Connection connection = dataSource.getConnection();
-             Statement statement = connection.createStatement()) {
-            statement.execute("""
-                    CREATE TABLE IF NOT EXISTS iam_users (
-                        id UUID PRIMARY KEY,
-                        email VARCHAR(320) NOT NULL UNIQUE,
-                        display_name VARCHAR(100) NOT NULL,
-                        password_hash VARCHAR(255) NOT NULL,
-                        active BOOLEAN NOT NULL DEFAULT TRUE,
-                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                    )
-                    """);
-            statement.execute("""
-                    CREATE TABLE IF NOT EXISTS iam_roles (
-                        name VARCHAR(32) PRIMARY KEY,
-                        description VARCHAR(200) NOT NULL
-                    )
-                    """);
-            statement.execute("""
-                    CREATE TABLE IF NOT EXISTS iam_user_roles (
-                        user_id UUID NOT NULL REFERENCES iam_users(id) ON DELETE CASCADE,
-                        role_name VARCHAR(32) NOT NULL REFERENCES iam_roles(name) ON DELETE RESTRICT,
-                        PRIMARY KEY (user_id, role_name)
-                    )
-                    """);
-            statement.execute("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS iam_users_email_lower_unique
-                    ON iam_users (lower(email))
-                    """);
-            for (String role : BUILT_IN_ROLES) {
-                try (PreparedStatement seed = connection.prepareStatement("""
-                        INSERT INTO iam_roles (name, description)
-                        VALUES (?, ?)
-                        ON CONFLICT (name) DO NOTHING
-                        """)) {
-                    seed.setString(1, role);
-                    seed.setString(2, role + " role");
-                    seed.executeUpdate();
-                }
+    private void verifySchemaAndRoles() {
+
+        try {
+            if (!listRoles().containsAll(BUILT_IN_ROLES)) {
+                throw new IllegalStateException(
+                        "Required IAM roles are missing");
             }
+
+            try (Connection connection = dataSource.getConnection();
+                 Statement statement = connection.createStatement()) {
+
+                statement.executeQuery(
+                        "SELECT 1 FROM edusecure_iam.iam_users WHERE FALSE"
+                ).close();
+
+                statement.executeQuery(
+                        "SELECT 1 FROM edusecure_iam.iam_user_roles WHERE FALSE"
+                ).close();
+            }
+
         } catch (SQLException exception) {
-            throw databaseError("Unable to initialize IAM database schema", exception);
+            throw databaseError(
+                    "IAM database schema is unavailable",
+                    exception);
         }
     }
 
@@ -378,7 +362,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     private Set<String> loadRoles(Connection connection, UUID userId)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT role_name FROM iam_user_roles WHERE user_id = ? ORDER BY role_name")) {
+                "SELECT role_name FROM edusecure_iam.iam_user_roles WHERE user_id = ? ORDER BY role_name")) {
             statement.setObject(1, userId);
             try (ResultSet result = statement.executeQuery()) {
                 Set<String> roles = new HashSet<>();
@@ -393,7 +377,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     private void addRole(Connection connection, UUID userId, String role)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "INSERT INTO iam_user_roles (user_id, role_name) VALUES (?, ?)")) {
+                "INSERT INTO edusecure_iam.iam_user_roles (user_id, role_name) VALUES (?, ?)")) {
             statement.setObject(1, userId);
             statement.setString(2, role);
             statement.executeUpdate();
@@ -403,7 +387,7 @@ public class PostgresIdentityRepository implements IdentityRepository {
     private boolean userExists(Connection connection, UUID userId)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT 1 FROM iam_users WHERE id = ?")) {
+                "SELECT 1 FROM edusecure_iam.iam_users WHERE id = ?")) {
             statement.setObject(1, userId);
             try (ResultSet result = statement.executeQuery()) {
                 return result.next();
@@ -414,11 +398,26 @@ public class PostgresIdentityRepository implements IdentityRepository {
     private boolean roleExists(Connection connection, String role)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT 1 FROM iam_roles WHERE name = ?")) {
+                "SELECT 1 FROM edusecure_iam.iam_roles WHERE name = ?")) {
             statement.setString(1, role);
             try (ResultSet result = statement.executeQuery()) {
                 return result.next();
             }
+        }
+    }
+
+    private void lockAdminMutation(Connection connection)
+            throws SQLException {
+
+        if (connection.getAutoCommit()) {
+            throw new IllegalStateException(
+                    "IAM mutation requires a transaction");
+        }
+
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT pg_advisory_xact_lock(1162105683, 1)")) {
+            statement.setQueryTimeout(5);
+            statement.execute();
         }
     }
 
@@ -428,11 +427,10 @@ public class PostgresIdentityRepository implements IdentityRepository {
         boolean targetIsAdmin = false;
         try (PreparedStatement statement = connection.prepareStatement("""
                 SELECT user_id
-                FROM iam_user_roles user_roles
-                JOIN iam_users users ON users.id = user_roles.user_id
+                FROM edusecure_iam.iam_user_roles user_roles
+                JOIN edusecure_iam.iam_users users ON users.id = user_roles.user_id
                 WHERE user_roles.role_name = 'ADMIN'
                   AND users.active = TRUE
-                FOR UPDATE OF user_roles
                 """);
              ResultSet result = statement.executeQuery()) {
             while (result.next()) {

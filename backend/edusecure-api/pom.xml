@@ -45,11 +45,15 @@
             <version>${project.version}</version>
         </dependency>
 
+
+    <dependency><groupId>tn.supcom.edusecure</groupId><artifactId>edusecure-persistence</artifactId><version>${project.version}</version></dependency>
+
+
         <dependency>
             <groupId>tn.supcom.edusecure</groupId>
-            <artifactId>edusecure-security</artifactId>
+            <artifactId>edusecure-auth</artifactId>
             <version>${project.version}</version>
         </dependency>
-    <dependency><groupId>tn.supcom.edusecure</groupId><artifactId>edusecure-persistence</artifactId><version>${project.version}</version></dependency></dependencies>
+</dependencies>
 
 </project>

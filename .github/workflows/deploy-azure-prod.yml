@@ -21,7 +21,9 @@ concurrency:
 jobs:
   deploy:
     name: Verify CI, publish immutable images, deploy Azure
-    if: github.ref == 'refs/heads/main'
+    # Temporary fail-closed migration guard.
+    # Remove only after integration and rollback validation.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     environment: production
     steps:
@@ -56,13 +58,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p artifacts/api artifacts/pwa
+          mkdir -p artifacts/api artifacts/iam artifacts/pwa
           gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-api-war -D artifacts/api
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-iam-war -D artifacts/iam
           gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-pwa-war -D artifacts/pwa
           test -f artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war
+          test -f artifacts/iam/edusecure-iam-1.0.0-SNAPSHOT.war
           test -f artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
 
-      - name: Verify API and PWA WAR SLSA attestations
+      - name: Verify API, IAM and PWA WAR SLSA attestations
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -72,13 +76,17 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --source-ref refs/heads/main \
             --source-digest "$GITHUB_SHA"
+          gh attestation verify artifacts/iam/edusecure-iam-1.0.0-SNAPSHOT.war \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --source-digest "$GITHUB_SHA"
           gh attestation verify artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war \
             --repo "$GITHUB_REPOSITORY" \
             --source-ref refs/heads/main \
             --source-digest "$GITHUB_SHA"
 
           python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
-          sha256sum artifacts/api/*.war artifacts/pwa/*.war
+          sha256sum artifacts/api/*.war artifacts/iam/*.war artifacts/pwa/*.war
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -100,12 +108,22 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/edusecure-api:${{ github.sha }}
           provenance: true
 
+      - name: Build and push IAM image
+        id: iam
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/docker/prod/iam.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/edusecure-iam:${{ github.sha }}
+          provenance: true
+
       - name: Build and push reverse proxy image
         id: web
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: deployment/docker/prod/web.Dockerfile
+          file: deployment/docker/prod/web-split.Dockerfile
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/edusecure-web:${{ github.sha }}
           provenance: true
@@ -130,15 +148,17 @@ jobs:
           SSH_HOST: ${{ secrets.AZURE_SSH_HOST }}
           SSH_USER: ${{ secrets.AZURE_SSH_USER }}
           API_DIGEST: ${{ steps.api.outputs.digest }}
+          IAM_DIGEST: ${{ steps.iam.outputs.digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$SSH_USER" && test -n "$API_DIGEST" && test -n "$WEB_DIGEST"
+          test -n "$SSH_USER" && test -n "$API_DIGEST" && test -n "$IAM_DIGEST" && test -n "$WEB_DIGEST"
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" 'mkdir -p ~/edusecure-prod'
-          scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes deployment/docker/prod/compose.yaml "$SSH_USER@$SSH_HOST:edusecure-prod/compose.yaml.next"
+          scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes deployment/docker/prod/compose.split.yaml "$SSH_USER@$SSH_HOST:edusecure-prod/compose.yaml.next"
           API_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edusecure-api@$API_DIGEST"
+          IAM_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edusecure-iam@$IAM_DIGEST"
           WEB_IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/edusecure-web@$WEB_DIGEST"
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
-            "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" \
-            < deployment/docker/prod/deploy.sh
+            "API_IMAGE='$API_IMAGE' IAM_IMAGE='$IAM_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" \
+            < deployment/docker/prod/deploy-split.sh

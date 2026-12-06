@@ -1,0 +1,24 @@
+embed-server --std-out=discard
+
+if (outcome != success) of /subsystem=elytron/key-store=EduSecureIamKS:read-resource
+    /subsystem=elytron/key-store=EduSecureIamKS:add(path="/run/tls/iam.p12",type=PKCS12,credential-reference={store=EduSecureCS,alias=iam-tls-keystore-password})
+end-if
+
+if (outcome != success) of /subsystem=elytron/key-manager=EduSecureIamKM:read-resource
+    /subsystem=elytron/key-manager=EduSecureIamKM:add(key-store=EduSecureIamKS,credential-reference={store=EduSecureCS,alias=iam-tls-keystore-password})
+end-if
+
+if (outcome != success) of /subsystem=elytron/server-ssl-context=EduSecureIamSSC:read-resource
+    /subsystem=elytron/server-ssl-context=EduSecureIamSSC:add(key-manager=EduSecureIamKM,protocols=["TLSv1.3"],cipher-suite-names="TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256")
+end-if
+
+/subsystem=elytron/server-ssl-context=EduSecureIamSSC:write-attribute(name=protocols,value=["TLSv1.3"])
+
+/subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=EduSecureIamSSC)
+
+
+if (outcome == success) of /subsystem=undertow/server=default-server/http-listener=default:read-resource
+    /subsystem=undertow/server=default-server/http-listener=default:remove
+end-if
+
+stop-embedded-server

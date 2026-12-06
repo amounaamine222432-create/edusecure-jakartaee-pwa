@@ -1,3 +1,4 @@
+import json
 import os
 import secrets
 import subprocess
@@ -5,7 +6,15 @@ from pathlib import Path
 
 os.umask(0o077)
 
+root = Path(__file__).resolve().parent.parent
+
+policy = json.loads(
+    (root / "deployment/docker/prod/credential-store-policy.json")
+    .read_text()
+)["stores"]
+
 source = Path(os.environ["PROD_RUNTIME_ENV_FILE"])
+
 directory = source.parent / "edusecure-elytron-ci"
 
 directory.mkdir(mode=0o700, exist_ok=False)
@@ -14,143 +23,198 @@ values = {}
 
 for line in source.read_text().splitlines():
     name, separator, value = line.partition("=")
+
     if separator:
         values[name] = value
 
-aliases = {
-    "audit-db-password": "EDUSECURE_AUDIT_DB_PASSWORD",
-    "iam-db-password": "EDUSECURE_DB_PASSWORD",
-    "paseto-private-key": "EDUSECURE_PASETO_PRIVATE_KEY",
-    "audit-hmac-key": "EDUSECURE_AUDIT_KEY",
-    "bootstrap-admin-password": "EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD",
+values["EDUSECURE_IAM_SERVICE_TOKEN"] = secrets.token_hex(32)
+values["CI_AUDITOR_DB_PASSWORD"] = secrets.token_hex(32)
+
+tls_directory = Path(os.environ["INTERNAL_TLS_DIRECTORY"])
+tls_password_file = tls_directory / "iam/keystore-password"
+
+values["EDUSECURE_IAM_TLS_KEYSTORE_PASSWORD"] = (
+    tls_password_file.read_text().strip()
+)
+
+
+
+public_names = {
+    "api": (
+        "EDUSECURE_STORAGE",
+        "EDUSECURE_AUDIT_JDBC_URL",
+        "EDUSECURE_AUDIT_DB_USER",
+        "EDUSECURE_PASETO_PUBLIC_KEY",
+    ),
+    "iam": (
+        "EDUSECURE_DB_URL",
+        "EDUSECURE_DB_USER",
+        "EDUSECURE_BOOTSTRAP_ADMIN_EMAIL",
+        "EDUSECURE_PASETO_PUBLIC_KEY",
+    ),
 }
 
-public_names = (
-    "EDUSECURE_STORAGE",
-    "EDUSECURE_DB_URL",
-    "EDUSECURE_DB_USER",
-    "EDUSECURE_AUDIT_JDBC_URL",
-    "EDUSECURE_AUDIT_DB_USER",
-    "EDUSECURE_BOOTSTRAP_ADMIN_EMAIL",
-    "EDUSECURE_PASETO_PUBLIC_KEY",
-)
+for aliases in policy.values():
+    for name in aliases.values():
+        if not values.get(name):
+            raise RuntimeError(
+                f"Missing CI configuration: {name}"
+            )
 
-for name in (*aliases.values(), *public_names):
-    if not values.get(name):
-        raise RuntimeError(f"Missing CI configuration: {name}")
+for names in public_names.values():
+    for name in names:
+        if not values.get(name):
+            raise RuntimeError(
+                f"Missing CI configuration: {name}"
+            )
 
-master = secrets.token_hex(32)
+masters = {
+    role: secrets.token_hex(32)
+    for role in policy
+}
 
-master_file = directory / "edusecure-cs-password"
-store_file = directory / "edusecure.cs"
-api_file = directory / "api-elytron.env"
+assert len(set(masters.values())) == 3
 
-master_file.write_text(master)
+def provision(role, aliases):
 
-api_file.write_text(
-    "".join(f"{name}={values[name]}\n" for name in public_names)
-)
+    store_dir = directory / role
+    store_dir.mkdir(mode=0o700)
 
-command = [
-    "docker", "run", "--rm", "-i",
-    "--network", "none",
-    "--user", f"{os.getuid()}:{os.getgid()}",
-    "--cap-drop", "ALL",
-    "--security-opt", "no-new-privileges:true",
-    "--env", "HOME=/tmp",
-    "--mount", f"type=bind,src={directory},dst=/lab",
-    "--entrypoint",
-    "/opt/jboss/wildfly/bin/elytron-tool.sh",
-    "edusecure-prod-runtime-ci:test",
-    "credential-store",
-    "--location", "/lab/edusecure.cs",
-]
+    store_file = store_dir / "edusecure.cs"
+    master_file = store_dir / "edusecure-cs-password"
 
-def execute(arguments, responses):
-    result = subprocess.run(
-        command + arguments,
-        input="\n".join(responses) + "\n",
-        text=True,
-        capture_output=True,
-        timeout=90,
+    master = masters[role]
+    master_file.write_text(master)
+
+    command = [
+        "docker", "run", "--rm", "-i",
+        "--network", "none",
+        "--memory", "512m",
+        "--memory-swap", "512m",
+        "--cpus", "1",
+        "--pids-limit", "128",
+        "--user", f"{os.getuid()}:{os.getgid()}",
+        "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges:true",
+        "--env", "HOME=/tmp",
+        "--mount",
+        f"type=bind,src={store_dir},dst=/lab",
+        "--entrypoint",
+        "/opt/jboss/wildfly/bin/elytron-tool.sh",
+        os.environ.get(
+            "EDUSECURE_ELYTRON_TOOL_IMAGE",
+            "edusecure-prod-runtime-ci:test"
+        ),
+        "credential-store",
+        "--location", "/lab/edusecure.cs",
+    ]
+
+    def execute(arguments, responses):
+        result = subprocess.run(
+            command + arguments,
+            input="\n".join(responses) + "\n",
+            text=True,
+            capture_output=True,
+            timeout=90,
+        )
+
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Elytron provisioning failed: {role}"
+            )
+
+    execute(["--create"], [master, master])
+
+    for alias, name in aliases.items():
+        value = values[name]
+
+        execute(
+            ["--add", alias],
+            [master, value, value],
+        )
+
+        print(f"CI_ALIAS_CREATED: {role}/{alias}")
+
+    if not store_file.is_file():
+        raise RuntimeError(f"Missing store: {role}")
+
+    if store_file.stat().st_size == 0:
+        raise RuntimeError(f"Empty store: {role}")
+
+    store_file.chmod(0o600)
+    master_file.chmod(0o600)
+
+    if (
+        role in ("api", "iam")
+        and os.environ.get("EDUSECURE_LAB_NO_SUDO") != "1"
+    ):
+        subprocess.run(
+            [
+                "sudo", "chown", "1000:0",
+                str(store_file),
+                str(master_file),
+            ],
+            check=True,
+        )
+
+    return store_dir, store_file, master_file
+
+exports = {}
+
+for role in ("api", "iam", "auditor"):
+
+    store_dir, store_file, master_file = provision(
+        role, policy[role]
     )
 
-    if result.returncode != 0:
-        raise RuntimeError("Elytron CI provisioning failed")
+    if role in ("api", "iam"):
 
-execute(["--create"], [master, master])
+        env_file = store_dir / f"{role}-elytron.env"
 
-for alias, name in aliases.items():
-    value = values[name]
+        env_file.write_text(
+            "".join(
+                f"{name}={values[name]}\n"
+                for name in public_names[role]
+            )
+        )
 
-    execute(["--add", alias], [master, value, value])
+        env_file.chmod(0o600)
 
-    print(f"CI_ALIAS_CREATED: {alias}")
+        prefix = f"PROD_RUNTIME_{role.upper()}"
 
-if not store_file.is_file() or store_file.stat().st_size == 0:
-    raise RuntimeError("Credential Store creation failed")
+        exports[f"{prefix}_ENV_FILE"] = env_file
+        exports[f"{prefix}_CS_FILE"] = store_file
+        exports[f"{prefix}_CS_MASTER_FILE"] = master_file
 
-for file in (store_file, master_file, api_file):
-    file.chmod(0o600)
+        if role == "api":
+            exports["PROD_RUNTIME_CS_FILE"] = store_file
+            exports["PROD_RUNTIME_CS_MASTER_FILE"] = master_file
 
-# Match the production container's runtime UID.
-subprocess.run(
-    ["sudo", "chown", "1000:0", str(store_file), str(master_file)],
-    check=True,
-)
+    else:
 
-with open(os.environ["GITHUB_ENV"], "a") as output:
-    output.write(f"PROD_RUNTIME_API_ENV_FILE={api_file}\n")
-    output.write(f"PROD_RUNTIME_CS_FILE={store_file}\n")
-    output.write(f"PROD_RUNTIME_CS_MASTER_FILE={master_file}\n")
+        db_password_file = store_dir / "db-password"
 
+        db_password_file.write_text(
+            values["CI_AUDITOR_DB_PASSWORD"]
+        )
 
-# Independent auditor credentials.
-audit_dir = directory / "auditor"
-audit_dir.mkdir(mode=0o700)
+        db_password_file.chmod(0o600)
 
-audit_master = secrets.token_hex(32)
-audit_password = secrets.token_hex(32)
+        checkpoint_dir = directory / "checkpoints"
+        checkpoint_dir.mkdir(mode=0o700)
 
-audit_master_file = audit_dir / "edusecure-cs-password"
-audit_store_file = audit_dir / "edusecure.cs"
-audit_db_password_file = audit_dir / "db-password"
+        exports["CI_AUDITOR_DIRECTORY"] = store_dir
+        exports["CI_AUDITOR_CS_FILE"] = store_file
+        exports["CI_AUDITOR_MASTER_FILE"] = master_file
+        exports["CI_AUDITOR_DB_PASSWORD_FILE"] = db_password_file
+        exports["CI_AUDITOR_CHECKPOINT_DIRECTORY"] = checkpoint_dir
 
-audit_master_file.write_text(audit_master)
-audit_db_password_file.write_text(audit_password)
-
-# Reuse the provisioning tool with an independent store.
-command[-1] = "/lab/auditor/edusecure.cs"
-
-execute(["--create"], [audit_master, audit_master])
-
-execute(
-    ["--add", "audit-checkpoint-db-password"],
-    [audit_master, audit_password, audit_password],
-)
-
-execute(
-    ["--add", "audit-hmac-key"],
-    [
-        audit_master,
-        values["EDUSECURE_AUDIT_KEY"],
-        values["EDUSECURE_AUDIT_KEY"],
-    ],
-)
-
-for file in (
-    audit_master_file,
-    audit_store_file,
-    audit_db_password_file,
-):
-    file.chmod(0o600)
+    print(f"CI_INDEPENDENT_STORE_READY: {role}")
 
 with open(os.environ["GITHUB_ENV"], "a") as output:
-    output.write(f"CI_AUDITOR_DIRECTORY={audit_dir}\n")
-    output.write(f"CI_AUDITOR_CS_FILE={audit_store_file}\n")
-    output.write(f"CI_AUDITOR_MASTER_FILE={audit_master_file}\n")
-    output.write(f"CI_AUDITOR_DB_PASSWORD_FILE={audit_db_password_file}\n")
+    for name, path in exports.items():
+        output.write(f"{name}={path}\n")
 
-print("CI_INDEPENDENT_AUDITOR_STORE_READY")
-
+print("CI_DISTINCT_MASTER_PASSWORDS_READY")
+print("CI_SPLIT_CREDENTIAL_STORE_PROVISIONING_SUCCESS")
 print("CI_CREDENTIAL_STORE_PROVISIONING_SUCCESS")
