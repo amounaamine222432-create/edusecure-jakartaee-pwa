@@ -46,7 +46,11 @@ public final class SecretProvider {
     public static String optional(String alias, String environmentName) {
 
         boolean production = "elytron".equals(
-                System.getenv("EDUSECURE_SECRET_MODE"));
+                RuntimeConfiguration.resolve(
+                    "edusecure.secret.mode",
+                    "EDUSECURE_SECRET_MODE",
+                    "env"
+                ));
 
         if (production) {
             return readCredential(alias);

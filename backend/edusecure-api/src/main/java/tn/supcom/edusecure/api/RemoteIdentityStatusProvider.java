@@ -52,7 +52,11 @@ public class RemoteIdentityStatusProvider
             }
 
             String configuredUrl =
-                    System.getenv("EDUSECURE_IAM_INTERNAL_URL");
+                    tn.supcom.edusecure.common.RuntimeConfiguration.resolve(
+                    "edusecure.iam.internal.url",
+                    "EDUSECURE_IAM_INTERNAL_URL",
+                    null
+                );
 
             if (configuredUrl == null) {
                 return Optional.empty();

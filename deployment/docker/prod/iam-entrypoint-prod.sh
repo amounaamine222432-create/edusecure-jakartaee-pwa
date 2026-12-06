@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+. /opt/jboss/require-prod-profile.sh
+
 # Non-confidential production configuration.
 for name in EDUSECURE_DB_URL \
             EDUSECURE_DB_USER \
@@ -80,4 +82,6 @@ fi
 "${JBOSS_HOME}/bin/jboss-cli.sh" \
     --file=/opt/jboss/provision-iam-tls.cli
 
-exec /opt/jboss/api-entrypoint.sh
+exec "${JBOSS_HOME}/bin/standalone.sh" \
+    -b 0.0.0.0 \
+    -P "$PROD_PROPERTIES"

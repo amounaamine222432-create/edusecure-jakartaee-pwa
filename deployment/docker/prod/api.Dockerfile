@@ -39,6 +39,15 @@ RUN ${JBOSS_HOME}/bin/jboss-cli.sh --file=/opt/jboss/harden-pwa.cli \
     && rm -rf ${JBOSS_HOME}/standalone/configuration/standalone_xml_history \
     && chown -R 1000:0 ${JBOSS_HOME}/standalone/configuration
 
+# Immutable production profile.
+COPY --chown=0:0 --chmod=0444 deployment/wildfly/prod/edusecure-prod.properties /opt/edusecure/profiles/edusecure-prod.properties
+
+COPY --chown=0:0 --chmod=0555 deployment/docker/prod/require-prod-profile.sh /opt/jboss/require-prod-profile.sh
+
+RUN sha256sum /opt/edusecure/profiles/edusecure-prod.properties > /opt/edusecure/profiles/prod.sha256 \
+    && chmod 0444 /opt/edusecure/profiles/prod.sha256 \
+    && chmod 0555 /opt/edusecure/profiles
+
 USER 1000
 EXPOSE 8080
 ENTRYPOINT ["/bin/sh", "/opt/jboss/api-entrypoint-prod.sh"]
