@@ -1,0 +1,27 @@
+embed-server --std-out=echo
+
+batch
+
+/subsystem=undertow/configuration=filter/response-header=pwa-csp:add(header-name="Content-Security-Policy",header-value="default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'")
+
+/subsystem=undertow/configuration=filter/response-header=pwa-nosniff:add(header-name="X-Content-Type-Options",header-value="nosniff")
+
+/subsystem=undertow/configuration=filter/response-header=pwa-frame:add(header-name="X-Frame-Options",header-value="DENY")
+
+/subsystem=undertow/configuration=filter/response-header=pwa-referrer:add(header-name="Referrer-Policy",header-value="strict-origin-when-cross-origin")
+
+/subsystem=undertow/configuration=filter/response-header=pwa-permissions:add(header-name="Permissions-Policy",header-value="camera=(), microphone=(), geolocation=()")
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=pwa-csp:add()
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=pwa-nosniff:add()
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=pwa-frame:add()
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=pwa-referrer:add()
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=pwa-permissions:add()
+
+run-batch
+
+stop-embedded-server

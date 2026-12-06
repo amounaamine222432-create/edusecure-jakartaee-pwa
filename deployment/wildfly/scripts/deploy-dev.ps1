@@ -55,41 +55,58 @@ if ($managementPort -notmatch '^\d+$' -or
     throw "Invalid ports"
 }
 
-$pwaSource = Join-Path $root "frontend\pwa"
 
 $war = Join-Path $root "backend\edusecure-api\target\edusecure-api-1.0.0-SNAPSHOT.war"
 
+$pwaWar = Join-Path $root "backend\edusecure-pwa\target\edusecure-pwa-1.0.0-SNAPSHOT.war"
+
 Write-Host "[1/4] Compilation Maven et tests"
 
-& mvn -f (Join-Path $root "backend\pom.xml") -pl edusecure-api -am clean verify
+& mvn -f (Join-Path $root "backend\pom.xml") -pl edusecure-api,edusecure-pwa -am clean verify
 
 if ($LASTEXITCODE -ne 0) {
     throw "Maven build failed"
 }
 
-Write-Host "[2/4] Deploying PWA"
 
-if (-not (Test-Path $pwaSource)) {
-    throw "PWA directory not found"
+Write-Host "[2/4] Verifying WAR artifacts"
+
+foreach ($artifact in @($war, $pwaWar)) {
+    if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) {
+        throw "Missing WAR artifact: $artifact"
+    }
+
+    Get-FileHash -LiteralPath $artifact -Algorithm SHA256
 }
 
-New-Item -ItemType Directory -Force $pwaTarget | Out-Null
+Write-Host "[3/4] Deploying API and PWA to WildFly"
 
-Copy-Item -Path (Join-Path $pwaSource "*") -Destination $pwaTarget -Recurse -Force
+$cli = Join-Path $wildfly "bin\jboss-cli.bat"
 
-Write-Host "[3/4] Deploying WildFly API"
+if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
+    throw "WildFly CLI not found"
+}
 
-if (-not (Test-Path $war)) {
-    throw "WAR not found"
+$controller = "$($hostAddress):$managementPort"
+
+& $cli "--connect" "--controller=$controller" "--command=/subsystem=undertow/server=default-server/host=edusecure-pwa-host:read-resource"
+
+if ($LASTEXITCODE -ne 0) {
+    throw "PWA virtual host missing: configure WildFly DEV first"
 }
 
 Push-Location $root
 
 try {
-    & (Join-Path $wildfly "bin\jboss-cli.bat") "--connect" "--controller=$($hostAddress):$managementPort" "--command=deploy backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war --force"
+    foreach ($artifact in @(
+        "backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war",
+        "backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war"
+    )) {
+        & $cli "--connect" "--controller=$controller" "--command=deploy $artifact --force"
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "WildFly deployment failed"
+        if ($LASTEXITCODE -ne 0) {
+            throw "WildFly deployment failed: $artifact"
+        }
     }
 }
 finally {

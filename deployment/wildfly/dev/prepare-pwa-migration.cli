@@ -1,0 +1,9 @@
+# Prepare the candidate PWA host without changing legacy routing.
+
+if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-pwa-host:read-resource
+    /subsystem=undertow/server=default-server/host=edusecure-pwa-host:add(alias=["candidate-pwa.edusecure.local"])
+end-if
+
+if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=edusecure-nosniff:read-resource
+    /subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=edusecure-nosniff:add
+end-if

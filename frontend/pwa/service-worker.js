@@ -1,56 +1,67 @@
-// EduSecure - Service Worker DEV
-// Cache only public interface resources.
+// EduSecure - Public static resources only.
 
-const CACHE_NAME = "edusecure-static-v1";
+const CACHE_PREFIX = "edusecure-static-";
+const CACHE_NAME = CACHE_PREFIX + "v2";
 
 const STATIC_ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
+  "/register-sw.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png"
 ];
 
-// Installation: cache static files.
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) => cache.addAll(
+        STATIC_ASSETS.map((path) =>
+          new Request(path, {
+            credentials: "omit",
+            cache: "reload",
+            redirect: "error"
+          })
+        )
+      ))
       .then(() => self.skipWaiting())
   );
 });
 
-// Activation: remove old cache versions.
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
-        )
-      )
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) =>
+            key.startsWith(CACHE_PREFIX) &&
+            key !== CACHE_NAME
+          )
+          .map((key) => caches.delete(key))
+      ))
       .then(() => self.clients.claim())
   );
 });
 
-// Interception: only explicitly allowed public static resources
-// may be served from the cache.
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-if (
-  request.method !== "GET" ||
-  url.origin !== self.location.origin ||
-  !STATIC_ASSETS.includes(url.pathname) ||
-  request.headers.has("Authorization")
-) {
-  return;
-}
+
+  if (
+    request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.search !== "" ||
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/iam/") ||
+    !STATIC_ASSETS.includes(url.pathname) ||
+    request.headers.has("Authorization")
+  ) {
+    return;
+  }
+
   event.respondWith(
-    caches.match(request).then((cached) => {
-      return cached || fetch(request);
-    })
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.match(request))
+      .then((cached) => cached || fetch(request))
   );
 });
