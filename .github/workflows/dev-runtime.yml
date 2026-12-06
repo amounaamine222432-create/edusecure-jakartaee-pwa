@@ -1,0 +1,218 @@
+name: EduSecure DEV Runtime
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dev-runtime:
+    name: DEV - API - IAM - PostgreSQL - PWA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Validate development properties
+        run: |
+          python3 tests/verify_environment_properties.py
+
+      - name: Build all Maven components
+        run: |
+          mvn -B -ntp -f backend/pom.xml clean verify
+
+          for service in api iam pwa; do
+            mkdir -p "artifacts/$service"
+            cp "backend/edusecure-$service/target/edusecure-$service-1.0.0-SNAPSHOT.war" "artifacts/$service/"
+          done
+
+      - name: Generate disposable DEV configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+
+          DIRECTORY="/tmp/edusecure-dev-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          bash deployment/docker/dev/provision-dev.sh "$DIRECTORY"
+
+          python3 - "$DIRECTORY" <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+
+          for path in root.glob("*.env"):
+              for line in path.read_text().splitlines():
+                  key, value = line.split("=", 1)
+                  if any(word in key for word in (
+                      "PASSWORD", "PRIVATE_KEY",
+                      "AUDIT_KEY", "SERVICE_TOKEN"
+                  )):
+                      print("::add-mask::" + value)
+          PY
+
+          sudo chown 1000:0 "$DIRECTORY/tls/iam/iam.p12"
+          sudo chmod 600 "$DIRECTORY/tls/iam/iam.p12"
+
+          echo "DEV_RUNTIME_DIRECTORY=$DIRECTORY" >> "$GITHUB_ENV"
+
+      - name: Build separate development images
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+            -p edusecure-split-dev \
+            -f deployment/docker/dev/compose.yaml \
+            build api iam web
+
+      - name: Start disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+            -p edusecure-split-dev \
+            -f deployment/docker/dev/compose.yaml \
+            up -d --wait db
+
+      - name: Initialize and isolate development database
+        run: |
+          bash deployment/docker/dev/init-business-db.sh
+
+      - name: Start split development runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+            -p edusecure-split-dev \
+            -f deployment/docker/dev/compose.yaml \
+            up -d --no-build api iam web
+
+      - name: Validate effective DEV profiles
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for service in api iam; do
+
+            output=$(docker compose \
+              --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+              -p edusecure-split-dev \
+              -f deployment/docker/dev/compose.yaml \
+              exec -T "$service" \
+              /opt/jboss/wildfly/bin/jboss-cli.sh \
+              --connect \
+              --command=':resolve-expression(expression="${edusecure.environment}")' \
+              2>/dev/null || true)
+
+            for attempt in $(seq 1 45); do
+
+              if grep -Fq '"result" => "dev"' <<< "$output"; then
+                break
+              fi
+
+              sleep 2
+
+              output=$(docker compose \
+                --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+                -p edusecure-split-dev \
+                -f deployment/docker/dev/compose.yaml \
+                exec -T "$service" \
+                /opt/jboss/wildfly/bin/jboss-cli.sh \
+                --connect \
+                --command=':resolve-expression(expression="${edusecure.environment}")' \
+                2>/dev/null || true)
+
+            done
+
+            grep -Fq '"result" => "dev"' <<< "$output"
+
+            echo "DEV_EFFECTIVE_PROFILE_PASS: $service"
+
+          done
+
+      - name: Run development end-to-end acceptance
+        shell: bash
+        env:
+          EDUSECURE_TEST_REST_BASE: http://127.0.0.1:18090/api
+          EDUSECURE_TEST_REST_HOST: app.edusecure.local
+          DEV_WEB_PORT: '18090'
+        run: |
+          set -euo pipefail
+
+          set -a
+          source "$DEV_RUNTIME_DIRECTORY/iam.env"
+          set +a
+
+          python3 tests/verify_dev_runtime.py
+
+      - name: Verify persistent state after restart
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          COMPOSE=(
+            docker compose
+            --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env"
+            -p edusecure-split-dev
+            -f deployment/docker/dev/compose.yaml
+          )
+
+          before=$("${COMPOSE[@]}" exec -T db \
+            psql -U postgres -d edusecure -At \
+            -c "SELECT count(*) FROM edusecure.document")
+
+          test "$before" -gt 0
+
+          "${COMPOSE[@]}" restart api iam
+
+          after=$("${COMPOSE[@]}" exec -T db \
+            psql -U postgres -d edusecure -At \
+            -c "SELECT count(*) FROM edusecure.document")
+
+          test "$before" = "$after"
+
+          echo "DEV_DOCUMENT_PERSISTENCE_COUNT_PASS"
+
+      - name: Safe failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          if [ -n "${DEV_RUNTIME_DIRECTORY:-}" ]; then
+            docker compose \
+              --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+              -p edusecure-split-dev \
+              -f deployment/docker/dev/compose.yaml \
+              ps -a || true
+          fi
+
+      - name: Remove disposable DEV resources
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${DEV_RUNTIME_DIRECTORY:-}" ] &&
+             [ -f "$DEV_RUNTIME_DIRECTORY/runtime.env" ]; then
+            docker compose \
+              --env-file "$DEV_RUNTIME_DIRECTORY/runtime.env" \
+              -p edusecure-split-dev \
+              -f deployment/docker/dev/compose.yaml \
+              down -v --remove-orphans
+
+            sudo rm -rf -- "$DEV_RUNTIME_DIRECTORY"
+          fi
