@@ -1,0 +1,49 @@
+# DEV image built from locally packaged WAR artifacts.
+FROM eclipse-temurin:25-jdk AS driver-extraction
+COPY artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war /tmp/api.war
+RUN mkdir -p /tmp/unpacked && cd /tmp/unpacked && \
+    jar xf /tmp/api.war WEB-INF/lib/postgresql-42.7.7.jar && \
+    test -s WEB-INF/lib/postgresql-42.7.7.jar
+
+FROM quay.io/wildfly/wildfly:42.0.0.Final-jdk21 AS wildfly-distribution
+FROM eclipse-temurin:25-jre
+ENV JBOSS_HOME=/opt/jboss/wildfly
+ENV PATH="${JBOSS_HOME}/bin:${PATH}"
+COPY --from=wildfly-distribution --chown=1000:0 /opt/jboss/wildfly/ /opt/jboss/wildfly/
+COPY --from=driver-extraction --chown=1000:0 \
+    /tmp/unpacked/WEB-INF/lib/postgresql-42.7.7.jar \
+    ${JBOSS_HOME}/modules/org/postgresql/main/postgresql.jar
+COPY --chown=1000:0 deployment/docker/prod/postgresql-module.xml \
+    ${JBOSS_HOME}/modules/org/postgresql/main/module.xml
+RUN ${JBOSS_HOME}/bin/jboss-cli.sh --commands="embed-server,/subsystem=undertow/server=default-server/host=edusecure-api-host:add(alias=[api]),/subsystem=undertow/server=default-server/host=edusecure-pwa-host:add(alias=[web]),/subsystem=undertow/application-security-domain=other:write-attribute(name=integrated-jaspi,value=false)" \
+    && rm -rf ${JBOSS_HOME}/standalone/configuration/standalone_xml_history \
+    && chown -R 1000:0 ${JBOSS_HOME} && chmod -R g=u ${JBOSS_HOME}
+COPY --chown=1000:0 artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war ${JBOSS_HOME}/standalone/deployments/
+COPY --chown=1000:0 artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war ${JBOSS_HOME}/standalone/deployments/
+COPY --chown=1000:0 deployment/docker/api-entrypoint.sh /opt/jboss/api-entrypoint.sh
+COPY --chown=0:0 --chmod=0555 deployment/docker/prod/read-cs-master.sh /opt/jboss/read-cs-master.sh
+COPY --chown=1000:0 deployment/docker/prod/provision-credential-store.cli /opt/jboss/provision-credential-store.cli
+COPY --chown=1000:0 deployment/docker/dev/provision-datasource-dev.cli /opt/jboss/provision-datasource-dev.cli
+COPY --chown=1000:0 deployment/docker/prod/api-entrypoint-prod.sh /opt/jboss/api-entrypoint-prod.sh
+# Enforce TLS 1.3 exclusively in WildFly Elytron.
+COPY --chown=1000:0 deployment/docker/prod/harden-tls.cli /opt/jboss/harden-tls.cli
+
+RUN ${JBOSS_HOME}/bin/jboss-cli.sh --file=/opt/jboss/harden-tls.cli \
+    && rm -rf ${JBOSS_HOME}/standalone/configuration/standalone_xml_history \
+    && chown -R 1000:0 ${JBOSS_HOME}/standalone/configuration
+
+# Apply PWA security headers directly in Undertow.
+COPY --chown=1000:0 deployment/docker/harden-pwa.cli /opt/jboss/harden-pwa.cli
+
+RUN ${JBOSS_HOME}/bin/jboss-cli.sh --file=/opt/jboss/harden-pwa.cli \
+    && rm -rf ${JBOSS_HOME}/standalone/configuration/standalone_xml_history \
+    && chown -R 1000:0 ${JBOSS_HOME}/standalone/configuration
+
+# Dedicated development configuration.
+COPY --chown=0:0 --chmod=0444 deployment/wildfly/dev/edusecure-dev.properties /opt/edusecure/profiles/edusecure-dev.properties
+
+COPY --chown=0:0 --chmod=0555 deployment/docker/dev/entrypoint-dev.sh /opt/jboss/entrypoint-dev.sh
+
+USER 1000
+EXPOSE 8080
+ENTRYPOINT ["/bin/sh", "/opt/jboss/entrypoint-dev.sh"]

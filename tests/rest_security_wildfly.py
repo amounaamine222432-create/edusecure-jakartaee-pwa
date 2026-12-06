@@ -12,7 +12,10 @@ BASE = os.environ.get(
     "EDUSECURE_TEST_REST_BASE",
     "http://127.0.0.1:18081/api"
 )
-ADMIN_EMAIL = "admin@rest-ci.invalid"
+ADMIN_EMAIL = os.environ.get(
+    "EDUSECURE_BOOTSTRAP_ADMIN_EMAIL",
+    "admin@rest-ci.invalid"
+)
 ADMIN_PASSWORD = os.environ["EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD"]
 
 
