@@ -3,10 +3,8 @@ embed-server --std-out=echo
 /subsystem=undertow/configuration=filter/response-header=edusecure-nosniff:add(header-name=X-Content-Type-Options,header-value=nosniff)
 /subsystem=undertow/server=default-server/host=default-host/filter-ref=edusecure-nosniff:add
 
-/subsystem=undertow/configuration=handler/file=edusecure-content:add(path="/opt/jboss/wildfly/pwa")
-/subsystem=undertow/server=default-server/host=edusecure-host:add(alias=["app.edusecure.local"])
-/subsystem=undertow/server=default-server/host=edusecure-host/location=\/:add(handler=edusecure-content)
-/subsystem=undertow/server=default-server/host=edusecure-host/filter-ref=edusecure-nosniff:add
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host:add(alias=["app.edusecure.local"])
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=edusecure-nosniff:add
 
 /subsystem=undertow/server=default-server/host=edusecure-api-host:add(alias=["api.edusecure.local"],default-web-module="edusecure-api-1.0.0-SNAPSHOT.war")
 /subsystem=undertow/server=default-server/host=edusecure-api-host/setting=access-log:add(pattern="combined",prefix="edusecure-api")

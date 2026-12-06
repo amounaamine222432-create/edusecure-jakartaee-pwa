@@ -1,0 +1,9 @@
+# Run only during an authorized DEV migration.
+
+batch
+
+/subsystem=undertow/server=default-server/host=edusecure-host:write-attribute(name=alias,value=["legacy-pwa.edusecure.local"])
+
+/subsystem=undertow/server=default-server/host=edusecure-pwa-host:write-attribute(name=alias,value=["app.edusecure.local"])
+
+run-batch

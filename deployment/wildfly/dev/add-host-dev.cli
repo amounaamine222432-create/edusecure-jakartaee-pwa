@@ -1,22 +1,9 @@
-# EduSecure - PWA Virtual Host - DEV
-# Adapted from the add-host.cli reference script.
+# EduSecure - PWA WAR Virtual Host - DEV
 
-# Create the static file handler.
-if (outcome != success) of /subsystem=undertow/configuration=handler/file=edusecure-content:read-resource
-    /subsystem=undertow/configuration=handler/file=edusecure-content:add(path="C:/edusecure/pwa")
+if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-pwa-host:read-resource
+    /subsystem=undertow/server=default-server/host=edusecure-pwa-host:add(alias=["app.edusecure.local"])
 end-if
 
-# Create the PWA virtual host.
-if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-host:read-resource
-    /subsystem=undertow/server=default-server/host=edusecure-host:add(alias=["app.edusecure.local"])
-end-if
-
-# Map the host root to the PWA directory.
-if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-host/location=\/:read-resource
-    /subsystem=undertow/server=default-server/host=edusecure-host/location=\/:add(handler=edusecure-content)
-end-if
-
-# Apply the HTTP security filter.
-if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-host/filter-ref=edusecure-nosniff:read-resource
-    /subsystem=undertow/server=default-server/host=edusecure-host/filter-ref=edusecure-nosniff:add
+if (outcome != success) of /subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=edusecure-nosniff:read-resource
+    /subsystem=undertow/server=default-server/host=edusecure-pwa-host/filter-ref=edusecure-nosniff:add
 end-if

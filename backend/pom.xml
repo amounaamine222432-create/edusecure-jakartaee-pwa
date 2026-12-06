@@ -21,6 +21,7 @@
         <module>edusecure-persistence</module>
         <module>edusecure-security</module>
         <module>edusecure-api</module>
+        <module>edusecure-pwa</module>
     </modules>
 
     <properties>

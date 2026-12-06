@@ -58,11 +58,11 @@ jobs:
           set -euo pipefail
           mkdir -p artifacts/api artifacts/pwa
           gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-api-war -D artifacts/api
-          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-pwa -D artifacts/pwa
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-pwa-war -D artifacts/pwa
           test -f artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war
-          test -f artifacts/pwa/index.html
+          test -f artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
 
-      - name: Verify WAR SLSA attestation and PWA source content
+      - name: Verify API and PWA WAR SLSA attestations
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -72,8 +72,13 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --source-ref refs/heads/main \
             --source-digest "$GITHUB_SHA"
-          diff -r frontend/pwa artifacts/pwa
-          sha256sum artifacts/api/*.war
+          gh attestation verify artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --source-digest "$GITHUB_SHA"
+
+          python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
+          sha256sum artifacts/api/*.war artifacts/pwa/*.war
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -95,7 +100,7 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/edusecure-api:${{ github.sha }}
           provenance: true
 
-      - name: Build and push PWA image
+      - name: Build and push reverse proxy image
         id: web
         uses: docker/build-push-action@v6
         with:

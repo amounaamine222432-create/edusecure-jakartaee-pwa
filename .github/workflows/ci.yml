@@ -46,6 +46,10 @@ jobs:
       - name: Build and run tests
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      - name: Verify packaged PWA resource integrity
+        working-directory: .
+        run: python3 tests/verify_pwa_war.py backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war
+
       - name: Attest API WAR provenance
         if: github.event_name == 'push'
         uses: actions/attest@v4
@@ -60,11 +64,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload PWA files
+      - name: Attest PWA WAR provenance
+        if: github.event_name == 'push'
+        uses: actions/attest@v4
+        with:
+          subject-path: backend/edusecure-pwa/target/*.war
+
+      - name: Upload PWA WAR
         uses: actions/upload-artifact@v4
         with:
-          name: edusecure-pwa
-          path: frontend/pwa/
+          name: edusecure-pwa-war
+          path: backend/edusecure-pwa/target/*.war
           if-no-files-found: error
           retention-days: 7
 

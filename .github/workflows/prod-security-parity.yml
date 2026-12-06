@@ -85,6 +85,9 @@ jobs:
           mvn --batch-mode --no-transfer-progress -f backend/pom.xml clean package
           mkdir -p artifacts/api
           cp backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war artifacts/api/
+          mkdir -p artifacts/pwa
+          cp backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war artifacts/pwa/
+          python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
       - name: Build production Dockerfile without secrets
         run: docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-parity:test .
   prod-runtime-postgres:
@@ -104,7 +107,13 @@ jobs:
           mvn --batch-mode --no-transfer-progress -f backend/pom.xml clean package
           mkdir -p artifacts/api
           cp backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war artifacts/api/
+          mkdir -p artifacts/pwa
+          cp backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war artifacts/pwa/
+          python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
           docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-runtime-ci:test .
+      - name: Build PWA reverse proxy image
+        run: docker build -f deployment/docker/prod/web.Dockerfile -t edusecure-pwa-proxy-ci:test .
+
       - name: Generate CI-only credentials and signing keys
         shell: bash
         run: |
@@ -241,6 +250,38 @@ jobs:
           python3 tests/prod_runtime_postgres.py
           python3 tests/verify_elytron_process_env.py
           python3 tests/rest_security_wildfly.py
+
+      - name: Start PWA reverse proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d web
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://127.0.0.1:18082/api/health >/dev/null; then
+              echo "PWA_PROXY_READY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PWA reverse proxy unavailable"
+          exit 1
+
+      - name: Verify direct WildFly PWA and reverse proxy security
+        run: python3 tests/verify_pwa_wildfly.py
+
+      - name: Install isolated Playwright browser environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pwa-browser-venv"
+          "$RUNNER_TEMP/pwa-browser-venv/bin/python" -m pip install playwright==1.51.0
+          "$RUNNER_TEMP/pwa-browser-venv/bin/python" -m playwright install --with-deps chromium
+
+      - name: Verify PWA browser and Service Worker security
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 180s "$RUNNER_TEMP/pwa-browser-venv/bin/python" tests/verify_pwa_browser.py
 
       - name: Verify independent Elytron audit checkpoint operator
         shell: bash
