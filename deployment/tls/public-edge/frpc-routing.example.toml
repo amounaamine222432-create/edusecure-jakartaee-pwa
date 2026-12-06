@@ -1,0 +1,17 @@
+# Routing blocks only.
+# Authentication and server settings must be provisioned separately.
+# Do not overwrite the complete production FRPC configuration.
+
+[[proxies]]
+name = "edusecure-public-https"
+type = "https"
+customDomains = ["edusecure.tech", "www.edusecure.tech", "api.edusecure.tech", "iam.edusecure.tech"]
+localIP = "127.0.0.1"
+localPort = 18490
+
+[[proxies]]
+name = "edusecure-public-http"
+type = "http"
+customDomains = ["edusecure.tech", "www.edusecure.tech", "api.edusecure.tech", "iam.edusecure.tech"]
+localIP = "127.0.0.1"
+localPort = 18082
