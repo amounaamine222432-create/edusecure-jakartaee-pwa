@@ -1,4 +1,4 @@
-package tn.supcom.edusecure.api;
+package tn.supcom.edusecure.iam;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;

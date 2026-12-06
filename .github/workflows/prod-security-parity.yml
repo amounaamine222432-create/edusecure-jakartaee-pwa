@@ -61,16 +61,39 @@ jobs:
                       'EDUSECURE_AUDIT_KEY','EDUSECURE_AUDIT_JDBC_URL',
                       'EDUSECURE_AUDIT_DB_USER','EDUSECURE_AUDIT_DB_PASSWORD'):
               assert key in launcher and key in deploy, key
+          iam_launcher=(p/'iam-entrypoint-prod.sh').read_text()
+          iam_image=(p/'iam.Dockerfile').read_text()
+          iam_tls=(p/'provision-iam-tls.cli').read_text()
+          split=(p/'compose.split.yaml').read_text()
+          preflight=(p/'preflight-split.sh').read_text()
+          assert 'iam-entrypoint-prod.sh' in iam_image
+          assert 'Forbidden plaintext secret configuration' in iam_launcher
+          assert 'Forbidden plaintext master password configuration' in iam_launcher
+          assert 'provision-credential-store.cli' in iam_launcher
+          assert 'http-listener=default:remove' in iam_tls
+          assert 'store=EduSecureCS,alias=iam-tls-keystore-password' in iam_tls
+          assert 'protocols=["TLSv1.3"]' in iam_tls
+          assert './secrets/api/api-elytron.env' in split
+          assert './secrets/iam/iam-elytron.env' in split
+          assert 'IAM_IMAGE' in split
+          assert '/run/tls/iam.p12' in split
+          assert '/run/tls/iam-ca.pem' in split
+          assert 'SPLIT_PRODUCTION_PREFLIGHT_PASS' in preflight
+          assert 'IAM_IMAGE' in preflight
+          print('PROD_SPLIT_SECURITY_STATIC_GUARD_PASS')
           print('PROD_CONFIG_STATIC_GUARD_PASS')
           PY
           sh -n deployment/docker/prod/api-entrypoint-prod.sh
+          sh -n deployment/docker/prod/iam-entrypoint-prod.sh
+          bash -n deployment/docker/prod/preflight-split.sh
+
           bash -n deployment/docker/prod/deploy.sh
           test ! -e deployment/docker/prod/secrets/api.env
           test ! -e deployment/docker/prod/secrets/api-elytron.env
           test ! -e deployment/docker/prod/secrets/edusecure.cs
           test ! -e deployment/docker/prod/secrets/edusecure-cs-password
   image-build:
-    name: Build candidate production API image (no Azure deployment)
+    name: Build three candidate production images (no Azure deployment)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -87,9 +110,16 @@ jobs:
           cp backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war artifacts/api/
           mkdir -p artifacts/pwa
           cp backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war artifacts/pwa/
+          mkdir -p artifacts/iam
+          cp backend/edusecure-iam/target/edusecure-iam-1.0.0-SNAPSHOT.war artifacts/iam/
+
           python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
       - name: Build production Dockerfile without secrets
-        run: docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-parity:test .
+        run: |
+          set -euo pipefail
+          docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-parity:test .
+          docker build -f deployment/docker/prod/iam.Dockerfile -t edusecure-iam-parity:test .
+          docker build -f deployment/docker/prod/web-split.Dockerfile -t edusecure-web-parity:test .
   prod-runtime-postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -109,10 +139,14 @@ jobs:
           cp backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war artifacts/api/
           mkdir -p artifacts/pwa
           cp backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war artifacts/pwa/
+          mkdir -p artifacts/iam
+          cp backend/edusecure-iam/target/edusecure-iam-1.0.0-SNAPSHOT.war artifacts/iam/
+
           python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
           docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-runtime-ci:test .
+          docker build -f deployment/docker/prod/iam.Dockerfile -t edusecure-iam-runtime-ci:test .
       - name: Build PWA reverse proxy image
-        run: docker build -f deployment/docker/prod/web.Dockerfile -t edusecure-pwa-proxy-ci:test .
+        run: docker build -f deployment/docker/prod/web-split-ci.Dockerfile -t edusecure-pwa-proxy-ci:test .
 
       - name: Generate CI-only credentials and signing keys
         shell: bash
@@ -150,11 +184,26 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write(f'PROD_RUNTIME_ENV_FILE={p}\n')
           PY
+      - name: Provision disposable internal TLS certificates
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export INTERNAL_TLS_DIRECTORY="$RUNNER_TEMP/edusecure-internal-tls"
+          bash tests/provision_ci_internal_tls.sh
+          sudo chown 1000:0 "$INTERNAL_TLS_DIRECTORY/iam/iam.p12"
+          sudo chmod 600 "$INTERNAL_TLS_DIRECTORY/iam/iam.p12"
+          echo "INTERNAL_TLS_DIRECTORY=$INTERNAL_TLS_DIRECTORY" >> "$GITHUB_ENV"
+          echo "CI_INTERNAL_TLS_READY"
+
       - name: Provision disposable Elytron Credential Store
         shell: bash
         run: |
           set -euo pipefail
           python3 tests/provision_ci_credential_store.py
+          rm -f -- "$INTERNAL_TLS_DIRECTORY/iam/keystore-password"
+          echo "CI_TEMPORARY_TLS_PASSWORD_REMOVED"
+
       - name: Start disposable PostgreSQL 17
         shell: bash
         run: |
@@ -231,15 +280,55 @@ jobs:
 
           print("CI_AUDITOR_DATABASE_ROLE_READY")
           PYAUDIT
-      - name: Start actual production WildFly image
+      - name: Verify PostgreSQL cross-service isolation
+        shell: bash
         run: |
           set -euo pipefail
-          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d api
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml exec -T db \
+            psql -X -U postgres -d edusecure -v ON_ERROR_STOP=1 \
+            < deployment/postgresql/isolation-tests.sql
+
+      - name: Start actual production API and IAM WildFly images
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d api iam
+
       - name: Verify strict WildFly TLS 1.3
         shell: bash
         run: |
           set -euo pipefail
           python3 tests/wildfly_tls13.py
+      - name: Start PWA reverse proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d web
+
+
+          echo "=== API AND IAM HEALTH DIAGNOSTICS ==="
+
+          for endpoint in api iam; do
+            path=/api/health
+
+            if [ "$endpoint" = iam ]; then
+              path=/api/iam/health
+            fi
+
+            echo "HEALTH_PROBE: $endpoint $path"
+
+            curl -sS --max-time 5               -H "Host: $endpoint.edusecure.tech"               -w '\\nHTTP_STATUS=%{http_code}\\n'               "http://127.0.0.1:18082$path" || true
+          done
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 5 http://127.0.0.1:18082/api/health | grep -q '"status":"UP"' &&
+               curl -fsS --max-time 5 -H 'Host: iam.edusecure.tech' http://127.0.0.1:18082/api/iam/health | grep -q '"status":"UP"'; then
+              echo "PWA_PROXY_API_IAM_READY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PWA reverse proxy unavailable"
+          exit 1
+
       - name: Test datasource, IAM, REST permissions, persistence, restart and HMAC
         shell: bash
         run: |
@@ -247,24 +336,22 @@ jobs:
           set -a
           . "$PROD_RUNTIME_ENV_FILE"
           set +a
+          export EDUSECURE_TEST_REST_BASE=http://127.0.0.1:18082/api
+          export EDUSECURE_TEST_REST_HOST=www.edusecure.tech
           python3 tests/prod_runtime_postgres.py
           python3 tests/verify_elytron_process_env.py
           python3 tests/rest_security_wildfly.py
 
-      - name: Start PWA reverse proxy
+      - name: Verify split runtime isolation and IAM outage
         shell: bash
         run: |
           set -euo pipefail
-          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d web
-          for attempt in $(seq 1 30); do
-            if curl -fsS --max-time 5 http://127.0.0.1:18082/api/health >/dev/null; then
-              echo "PWA_PROXY_READY"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "PWA reverse proxy unavailable"
-          exit 1
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+          export EDUSECURE_TEST_REST_BASE=http://127.0.0.1:18082/api
+          export EDUSECURE_TEST_REST_HOST=www.edusecure.tech
+          python3 tests/verify_split_runtime_security.py
 
       - name: Verify direct WildFly PWA and reverse proxy security
         run: python3 tests/verify_pwa_wildfly.py
@@ -320,7 +407,7 @@ jobs:
               "--env-file", str(envfile),
               "-p", "edusecure-prod-runtime-ci",
               "-f", "deployment/docker/compose.prod-runtime-ci.yaml",
-              "logs", "--no-color", "--tail=300", "api"
+              "logs", "--no-color", "--tail=300", "api", "iam"
           ]
 
           result = subprocess.run(
@@ -350,3 +437,4 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/edusecure-prod-runtime.env"
           sudo rm -rf -- "$RUNNER_TEMP/edusecure-elytron-ci"
+          sudo rm -rf -- "$RUNNER_TEMP/edusecure-internal-tls"

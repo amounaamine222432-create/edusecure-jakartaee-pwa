@@ -1,0 +1,152 @@
+name: edusecure-prod
+
+services:
+
+  api:
+    image: ${API_IMAGE:?API_IMAGE is required}
+    restart: unless-stopped
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: "1.0"
+    pids_limit: 256
+
+    env_file:
+      - ./secrets/api/api-elytron.env
+
+    environment:
+      TZ: UTC
+      EDUSECURE_SECRET_MODE: elytron
+      EDUSECURE_IAM_INTERNAL_URL: https://iam:8443/api/internal/identity
+
+    expose:
+      - "8080"
+
+    volumes:
+      - type: bind
+        source: ./secrets/api/edusecure.cs
+        target: /run/secrets/edusecure.cs
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./secrets/api/edusecure-cs-password
+        target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./tls/iam-ca.pem
+        target: /run/tls/iam-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+    security_opt:
+      - no-new-privileges:true
+
+    networks:
+      - internal
+
+  iam:
+    image: ${IAM_IMAGE:?IAM_IMAGE is required}
+    restart: unless-stopped
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: "1.0"
+    pids_limit: 256
+
+    env_file:
+      - ./secrets/iam/iam-elytron.env
+
+    environment:
+      TZ: UTC
+      EDUSECURE_SECRET_MODE: elytron
+
+    expose:
+      - "8443"
+
+    volumes:
+      - type: bind
+        source: ./secrets/iam/edusecure.cs
+        target: /run/secrets/edusecure.cs
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./secrets/iam/edusecure-cs-password
+        target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
+        source: ./tls/iam.p12
+        target: /run/tls/iam.p12
+        read_only: true
+        bind:
+          create_host_path: false
+
+    security_opt:
+      - no-new-privileges:true
+
+    networks:
+      - internal
+
+  web:
+    image: ${WEB_IMAGE:?WEB_IMAGE is required}
+    restart: unless-stopped
+
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: "0.5"
+    pids_limit: 64
+
+    depends_on:
+      - api
+      - iam
+
+    ports:
+      - "127.0.0.1:18080:8080"
+
+    read_only: true
+
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+
+    volumes:
+      - type: bind
+        source: ./tls/iam-ca.pem
+        target: /run/tls/iam-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O - http://127.0.0.1:8080/api/health
+          | grep -q '"status":"UP"'
+          &&
+          wget -q -O - --header='Host: iam.edusecure.tech'
+          http://127.0.0.1:8080/api/iam/health
+          | grep -q '"status":"UP"'
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge

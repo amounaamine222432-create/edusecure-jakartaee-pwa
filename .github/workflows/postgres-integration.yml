@@ -83,6 +83,56 @@ jobs:
             -pl edusecure-persistence \
             -am test
 
+      - name: Initialize isolated IAM schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          IAM_PASSWORD=$(openssl rand -hex 32)
+          echo "::add-mask::$IAM_PASSWORD"
+
+          printf '%s\n' "CREATE ROLE edusecure LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'iam_password';" |
+            psql -v ON_ERROR_STOP=1 -v "iam_password=$IAM_PASSWORD"
+
+          psql -v ON_ERROR_STOP=1 -f deployment/postgresql/iam-schema.sql
+
+          {
+            echo "EDUSECURE_DB_URL=jdbc:postgresql://localhost:5432/edusecure_test"
+            echo "EDUSECURE_DB_USER=edusecure"
+            echo "EDUSECURE_DB_PASSWORD=$IAM_PASSWORD"
+            echo "EDUSECURE_SECRET_MODE=env"
+            echo "EDUSECURE_TEST_IAM_POSTGRES=true"
+          } >> "$GITHUB_ENV"
+
+      - name: Run concurrent IAM PostgreSQL integration tests
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn --batch-mode --no-transfer-progress \
+            -pl edusecure-iam-persistence -am \
+            -Dtest=IamConcurrentMutationTest \
+            -Dsurefire.failIfNoSpecifiedTests=false test
+
+          python3 - <<'PYTEST'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          reports = list(Path(
+              "edusecure-iam-persistence/target/surefire-reports"
+          ).glob("TEST-*IamConcurrentMutationTest.xml"))
+
+          assert len(reports) == 1
+
+          suite = ET.parse(reports[0]).getroot()
+
+          assert int(suite.attrib["tests"]) == 1
+
+          for key in ("failures", "errors", "skipped"):
+              assert int(suite.attrib[key]) == 0, key
+
+          print("IAM_CONCURRENT_POSTGRESQL_JUNIT_PASS")
+          PYTEST
+
       - name: Verify database state
         if: success()
         run: |

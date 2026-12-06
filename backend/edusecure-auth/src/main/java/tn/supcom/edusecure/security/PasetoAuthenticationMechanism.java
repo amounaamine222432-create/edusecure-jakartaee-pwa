@@ -9,7 +9,6 @@ import jakarta.security.enterprise.authentication.mechanism.http.HttpAuthenticat
 import jakarta.security.enterprise.authentication.mechanism.http.HttpMessageContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import tn.supcom.edusecure.persistence.UserAccount;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,19 +16,19 @@ import java.util.UUID;
 @ApplicationScoped
 public class PasetoAuthenticationMechanism implements HttpAuthenticationMechanism {
 
-    private final PasetoTokenService tokenService;
-    private final IamService iamService;
+    private final PasetoTokenVerifier tokenService;
+    private final IdentityStatusProvider identityStatusProvider;
 
     public PasetoAuthenticationMechanism() {
         tokenService = null;
-        iamService = null;
+        identityStatusProvider = null;
     }
 
     @Inject
-    public PasetoAuthenticationMechanism(PasetoTokenService tokenService,
-                                         IamService iamService) {
+    public PasetoAuthenticationMechanism(PasetoTokenVerifier tokenService,
+                                         IdentityStatusProvider identityStatusProvider) {
         this.tokenService = tokenService;
-        this.iamService = iamService;
+        this.identityStatusProvider = identityStatusProvider;
     }
 
     @Override
@@ -55,8 +54,9 @@ public class PasetoAuthenticationMechanism implements HttpAuthenticationMechanis
         try {
             UUID userId = tokenService.verify(
                     authorization.substring(separator + 1));
-            Optional<UserAccount> user = iamService.activeUser(userId);
-            if (user.isEmpty()) {
+            Optional<AuthenticatedIdentity> user = identityStatusProvider.findActiveIdentity(
+                    userId, authorization.substring(separator + 1));
+            if (user.isEmpty() || !userId.equals(user.get().userId())) {
                 return unauthorized(context);
             }
             return context.notifyContainerAboutLogin(

@@ -77,7 +77,7 @@ class RestSecurityArchitectureTest {
             }
         }
 
-        assertTrue(endpointCount > 0,
+        assertTrue(endpointCount >= 3,
                 "No REST endpoints detected");
 
         assertTrue(unsecured.isEmpty(),
@@ -109,4 +109,29 @@ class RestSecurityArchitectureTest {
                 || element.isAnnotationPresent(
                     DenyAll.class);
     }
+
+    @Test
+    void businessApiMustNotContainSensitiveIamClasses() {
+
+        String[] forbiddenClasses = {
+            "tn.supcom.edusecure.security.IamService",
+            "tn.supcom.edusecure.security.IamBootstrap",
+            "tn.supcom.edusecure.security.PasetoTokenService",
+            "tn.supcom.edusecure.security.Argon2idPasswordHasher",
+            "tn.supcom.edusecure.security.LocalIdentityStatusProvider",
+            "tn.supcom.edusecure.persistence.IdentityRepository",
+            "tn.supcom.edusecure.persistence.PostgresIdentityRepository",
+            "tn.supcom.edusecure.persistence.UserAccount"
+        };
+
+        for (String name : forbiddenClasses) {
+            assertThrows(
+                    ClassNotFoundException.class,
+                    () -> Class.forName(name, false,
+                            getClass().getClassLoader()),
+                    "Forbidden IAM class: " + name
+            );
+        }
+    }
+
 }

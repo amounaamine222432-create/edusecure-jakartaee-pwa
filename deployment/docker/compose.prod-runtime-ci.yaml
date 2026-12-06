@@ -10,6 +10,7 @@ services:
     volumes:
       - runtime-postgres:/var/lib/postgresql/data
       - ./init-iam-database.sh:/docker-entrypoint-initdb.d/10-create-iam-user.sh:ro
+      - ../postgresql/iam-schema.sql:/opt/edusecure-migrations/iam-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d edusecure"]
       interval: 5s
@@ -21,16 +22,23 @@ services:
       - ${PROD_RUNTIME_API_ENV_FILE:?required}
     environment:
       EDUSECURE_SECRET_MODE: elytron
+      EDUSECURE_IAM_INTERNAL_URL: https://iam:8443/api/internal/identity
     volumes:
       - type: bind
-        source: ${PROD_RUNTIME_CS_FILE:?required}
+        source: ${PROD_RUNTIME_API_CS_FILE:?required}
         target: /run/secrets/edusecure.cs
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ${PROD_RUNTIME_CS_MASTER_FILE:?required}
+        source: ${PROD_RUNTIME_API_CS_MASTER_FILE:?required}
         target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INTERNAL_TLS_DIRECTORY:?required}/api/iam-ca.pem
+        target: /run/tls/iam-ca.pem
         read_only: true
         bind:
           create_host_path: false
@@ -40,10 +48,52 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  iam:
+    image: edusecure-iam-runtime-ci:test
+    env_file:
+      - ${PROD_RUNTIME_IAM_ENV_FILE:?required}
+    environment:
+      EDUSECURE_SECRET_MODE: elytron
+    volumes:
+      - type: bind
+        source: ${PROD_RUNTIME_IAM_CS_FILE:?required}
+        target: /run/secrets/edusecure.cs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PROD_RUNTIME_IAM_CS_MASTER_FILE:?required}
+        target: /run/secrets/edusecure-cs-password
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${INTERNAL_TLS_DIRECTORY:?required}/iam/iam.p12
+        target: /run/tls/iam.p12
+        read_only: true
+        bind:
+          create_host_path: false
+    expose:
+      - "8443"
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      db:
+        condition: service_healthy
+
   web:
     image: edusecure-pwa-proxy-ci:test
     depends_on:
       - api
+      - iam
+    volumes:
+      - type: bind
+        source: ${INTERNAL_TLS_DIRECTORY:?required}/api/iam-ca.pem
+        target: /run/tls/iam-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:18082:8080"
     read_only: true

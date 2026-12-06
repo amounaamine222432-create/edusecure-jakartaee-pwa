@@ -5,7 +5,7 @@ from pathlib import Path
 
 os.umask(0o077)
 
-directory = Path(os.environ["CI_AUDITOR_DIRECTORY"])
+directory = Path(os.environ["CI_AUDITOR_CHECKPOINT_DIRECTORY"])
 store = Path(os.environ["CI_AUDITOR_CS_FILE"])
 master = Path(os.environ["CI_AUDITOR_MASTER_FILE"])
 

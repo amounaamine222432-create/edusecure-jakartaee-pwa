@@ -24,7 +24,7 @@
 
         <dependency>
             <groupId>tn.supcom.edusecure</groupId>
-            <artifactId>edusecure-persistence</artifactId>
+            <artifactId>edusecure-iam-persistence</artifactId>
             <version>${project.version}</version>
         </dependency>
 
@@ -47,6 +47,12 @@
             <version>1.1.7</version>
             <scope>test</scope>
         </dependency>
-    <dependency><groupId>tn.supcom.edusecure</groupId><artifactId>edusecure-common</artifactId><version>${project.version}</version></dependency></dependencies>
+    <dependency><groupId>tn.supcom.edusecure</groupId><artifactId>edusecure-common</artifactId><version>${project.version}</version></dependency>
+        <dependency>
+            <groupId>tn.supcom.edusecure</groupId>
+            <artifactId>edusecure-auth</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+</dependencies>
 
 </project>

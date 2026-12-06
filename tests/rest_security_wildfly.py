@@ -8,13 +8,21 @@ import urllib.error
 import urllib.request
 import uuid
 
-BASE = "http://127.0.0.1:18081/api"
+BASE = os.environ.get(
+    "EDUSECURE_TEST_REST_BASE",
+    "http://127.0.0.1:18081/api"
+)
 ADMIN_EMAIL = "admin@rest-ci.invalid"
 ADMIN_PASSWORD = os.environ["EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD"]
 
 
 def request(method, path, body=None, token=None):
-    headers = {"Host": "api", "Accept": "application/json"}
+    headers = {
+        "Host": os.environ.get(
+            "EDUSECURE_TEST_REST_HOST", "api"
+        ),
+        "Accept": "application/json"
+    }
     if body is not None:
         headers["Content-Type"] = "application/json"
     if token:

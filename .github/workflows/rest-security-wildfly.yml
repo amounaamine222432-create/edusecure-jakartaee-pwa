@@ -12,129 +12,282 @@ jobs:
   rest-security:
     name: WildFly - IAM - RBAC - IDOR
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 35
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: 'backend/**/pom.xml'
+      - name: Build attested candidate WAR and actual production image
+        run: |
+          set -euo pipefail
+          mvn --batch-mode --no-transfer-progress -f backend/pom.xml clean package
+          mkdir -p artifacts/api
+          cp backend/edusecure-api/target/edusecure-api-1.0.0-SNAPSHOT.war artifacts/api/
+          mkdir -p artifacts/pwa
+          cp backend/edusecure-pwa/target/edusecure-pwa-1.0.0-SNAPSHOT.war artifacts/pwa/
+          mkdir -p artifacts/iam
+          cp backend/edusecure-iam/target/edusecure-iam-1.0.0-SNAPSHOT.war artifacts/iam/
 
-      - name: Generate ephemeral test credentials
+          python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
+          docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-runtime-ci:test .
+          docker build -f deployment/docker/prod/iam.Dockerfile -t edusecure-iam-runtime-ci:test .
+      - name: Build PWA reverse proxy image
+        run: docker build -f deployment/docker/prod/web-split-ci.Dockerfile -t edusecure-pwa-proxy-ci:test .
+
+      - name: Generate CI-only credentials and signing keys
         shell: bash
         run: |
           set -euo pipefail
-
           python3 - <<'PY'
-          import os
-          import secrets
+          import os, secrets
           from pathlib import Path
-
+          p = Path(os.environ['RUNNER_TEMP']) / 'edusecure-prod-runtime.env'
           values = {
-              "EDUSECURE_POSTGRES_ADMIN_PASSWORD": secrets.token_urlsafe(24),
-              "EDUSECURE_DB_PASSWORD": secrets.token_urlsafe(24),
-              "EDUSECURE_BOOTSTRAP_ADMIN_EMAIL": "admin@rest-ci.invalid",
-              "EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD": secrets.token_urlsafe(24),
-              "EDUSECURE_STORAGE": "memory",
+              'EDUSECURE_POSTGRES_ADMIN_PASSWORD': secrets.token_urlsafe(32),
+              'EDUSECURE_DB_PASSWORD': secrets.token_urlsafe(32),
+              'EDUSECURE_AUDIT_DB_PASSWORD': secrets.token_urlsafe(32),
+              'EDUSECURE_BOOTSTRAP_ADMIN_PASSWORD': secrets.token_urlsafe(32),
+              'EDUSECURE_AUDIT_KEY': __import__('base64').b64encode(secrets.token_bytes(32)).decode(),
           }
-
-          with open(os.environ["GITHUB_ENV"], "a") as out:
-              for name, value in values.items():
-                  out.write(f"{name}={value}\n")
+          import subprocess, base64
+          key = Path(os.environ['RUNNER_TEMP']) / 'edusecure-ed25519.pem'
+          pub = Path(os.environ['RUNNER_TEMP']) / 'edusecure-ed25519-public.pem'
+          subprocess.run(['openssl','genpkey','-algorithm','Ed25519','-out',str(key)], check=True, stdout=subprocess.DEVNULL)
+          subprocess.run(['openssl','pkey','-in',str(key),'-pubout','-out',str(pub)], check=True, stdout=subprocess.DEVNULL)
+          values['EDUSECURE_PASETO_PRIVATE_KEY'] = base64.b64encode(subprocess.check_output(['openssl','pkey','-in',str(key),'-outform','DER'])).decode()
+          values['EDUSECURE_PASETO_PUBLIC_KEY'] = base64.b64encode(subprocess.check_output(['openssl','pkey','-pubin','-in',str(pub),'-outform','DER'])).decode()
+          key.unlink(); pub.unlink()
+          values.update({
+              'EDUSECURE_STORAGE': 'postgres',
+              'EDUSECURE_DB_URL': 'jdbc:postgresql://db:5432/edusecure',
+              'EDUSECURE_DB_USER': 'edusecure',
+              'EDUSECURE_AUDIT_JDBC_URL': 'jdbc:postgresql://db:5432/edusecure',
+              'EDUSECURE_AUDIT_DB_USER': 'edusecure_app',
+              'EDUSECURE_BOOTSTRAP_ADMIN_EMAIL': 'admin@rest-ci.invalid',
+          })
+          p.write_text(''.join(f'{k}={v}\n' for k,v in values.items()))
+          p.chmod(0o600)
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write(f'PROD_RUNTIME_ENV_FILE={p}\n')
           PY
-
-          openssl genpkey -algorithm Ed25519 -out /tmp/rest-ci-key.pem
-          openssl pkey -in /tmp/rest-ci-key.pem \
-            -pubout -out /tmp/rest-ci-public.pem
-
-          {
-            echo "EDUSECURE_PASETO_PRIVATE_KEY=$(openssl pkey -in /tmp/rest-ci-key.pem -outform DER | base64 -w0)"
-            echo "EDUSECURE_PASETO_PUBLIC_KEY=$(openssl pkey -pubin -in /tmp/rest-ci-public.pem -outform DER | base64 -w0)"
-          } >> "$GITHUB_ENV"
-
-          rm -f /tmp/rest-ci-key.pem /tmp/rest-ci-public.pem
-
-      - name: Start isolated PostgreSQL and WildFly
-        run: |
-          docker compose -p edusecure-rest-ci \
-            -f deployment/docker/compose.yaml \
-            -f deployment/docker/compose.rest-ci.yaml \
-            up -d --build db api
-
-      - name: Verify API readiness
-        run: |
-          ready=0
-
-          for attempt in $(seq 1 90); do
-            if curl --silent --fail \
-              --max-time 3 \
-              -H "Host: api" \
-              http://127.0.0.1:18081/api/health \
-              | grep -q '"status":"UP"'; then
-              ready=1
-              break
-            fi
-
-            sleep 3
-          done
-
-          if [ "$ready" -ne 1 ]; then
-            echo "WildFly failed to become healthy"
-            docker compose -p edusecure-rest-ci \
-              -f deployment/docker/compose.yaml \
-              -f deployment/docker/compose.rest-ci.yaml \
-              logs --tail=120 api
-            exit 1
-          fi
-
-      - name: Run real REST authorization tests
-        run: python3 tests/rest_security_wildfly.py
-
-      - name: Diagnose WildFly REST failure
-        if: failure()
+      - name: Provision disposable internal TLS certificates
         shell: bash
         run: |
-          echo "=== ALL CONTAINERS ==="
-          docker compose -p edusecure-rest-ci \
-            -f deployment/docker/compose.yaml \
-            -f deployment/docker/compose.rest-ci.yaml \
-            ps -a
+          set -euo pipefail
+          umask 077
+          export INTERNAL_TLS_DIRECTORY="$RUNNER_TEMP/edusecure-internal-tls"
+          bash tests/provision_ci_internal_tls.sh
+          sudo chown 1000:0 "$INTERNAL_TLS_DIRECTORY/iam/iam.p12"
+          sudo chmod 600 "$INTERNAL_TLS_DIRECTORY/iam/iam.p12"
+          echo "INTERNAL_TLS_DIRECTORY=$INTERNAL_TLS_DIRECTORY" >> "$GITHUB_ENV"
+          echo "CI_INTERNAL_TLS_READY"
 
-          echo "=== WILDFLY LOGS ==="
-          docker compose -p edusecure-rest-ci \
-            -f deployment/docker/compose.yaml \
-            -f deployment/docker/compose.rest-ci.yaml \
-            logs --no-color --tail=180 api
+      - name: Provision disposable Elytron Credential Store
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/provision_ci_credential_store.py
+          rm -f -- "$INTERNAL_TLS_DIRECTORY/iam/keystore-password"
+          echo "CI_TEMPORARY_TLS_PASSWORD_REMOVED"
 
-          echo "=== HTTP ROUTE PROBES ==="
-          for path in /api/health /api/iam/me /api/documents; do
-            echo "Testing $path"
-            curl --silent --show-error \
-              --max-time 5 \
-              -H "Host: api" \
-              -D - -o /dev/null \
-              "http://127.0.0.1:18081$path" || true
+      - name: Start disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d --wait db
+      - name: Initialize restricted audit role and schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+          # Use psql variable quoting to avoid SQL injection and avoid secrets in logged arguments.
+          printf '%s\n' 'CREATE ROLE edusecure_app LOGIN PASSWORD :'"'audit_password'"';' | \
+            docker compose -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml exec -T \
+              -e "PGPASSWORD=$EDUSECURE_POSTGRES_ADMIN_PASSWORD" db \
+              psql -X -U postgres -d edusecure -v ON_ERROR_STOP=1 -v "audit_password=$EDUSECURE_AUDIT_DB_PASSWORD"
+          docker compose -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml exec -T db \
+            psql -X -U postgres -d edusecure -v ON_ERROR_STOP=1 \
+            < deployment/postgresql/schema.sql
+      - name: Initialize independent read-only audit operator
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+
+          python3 - <<'PYAUDIT'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          password = Path(
+              os.environ["CI_AUDITOR_DB_PASSWORD_FILE"]
+          ).read_text()
+
+          if not re.fullmatch(r"[0-9a-f]{64}", password):
+              raise RuntimeError("Invalid generated auditor credential")
+
+          command = [
+              "docker", "compose",
+              "-p", "edusecure-prod-runtime-ci",
+              "-f", "deployment/docker/compose.prod-runtime-ci.yaml",
+              "exec", "-T", "db",
+              "psql", "-X", "-U", "postgres",
+              "-d", "edusecure",
+              "-v", "ON_ERROR_STOP=1",
+          ]
+
+          sql = (
+              "CREATE ROLE edusecure_auditor LOGIN PASSWORD '"
+              + password + "';"
+          )
+
+          subprocess.run(
+              command,
+              input=sql,
+              text=True,
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+              check=True,
+          )
+
+          subprocess.run(
+              command,
+              input=Path(
+                  "deployment/postgresql/audit-operator.sql"
+              ).read_text(),
+              text=True,
+              check=True,
+          )
+
+          print("CI_AUDITOR_DATABASE_ROLE_READY")
+          PYAUDIT
+      - name: Verify PostgreSQL cross-service isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml exec -T db \
+            psql -X -U postgres -d edusecure -v ON_ERROR_STOP=1 \
+            < deployment/postgresql/isolation-tests.sql
+
+      - name: Start actual production API and IAM WildFly images
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d api iam
+
+      - name: Verify strict WildFly TLS 1.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/wildfly_tls13.py
+      - name: Start PWA reverse proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml up -d web
+
+
+          echo "=== API AND IAM HEALTH DIAGNOSTICS ==="
+
+          for endpoint in api iam; do
+            path=/api/health
+
+            if [ "$endpoint" = iam ]; then
+              path=/api/iam/health
+            fi
+
+            echo "HEALTH_PROBE: $endpoint $path"
+
+            curl -sS --max-time 5               -H "Host: $endpoint.edusecure.tech"               -w '\\nHTTP_STATUS=%{http_code}\\n'               "http://127.0.0.1:18082$path" || true
           done
+          for attempt in $(seq 1 90); do
+            if curl -fsS --max-time 5 http://127.0.0.1:18082/api/health | grep -q '"status":"UP"' &&
+               curl -fsS --max-time 5 -H 'Host: iam.edusecure.tech' http://127.0.0.1:18082/api/iam/health | grep -q '"status":"UP"'; then
+              echo "PWA_PROXY_API_IAM_READY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PWA reverse proxy unavailable"
+          exit 1
 
-          echo "=== IAM LOGIN PROBE ==="
-          curl --silent --show-error \
-            --max-time 5 \
-            -H "Host: api" \
-            -H "Content-Type: application/json" \
-            -X POST \
-            --data '{"email":"none@rest-ci.invalid","password":"invalid"}' \
-            -D - -o /dev/null \
-            http://127.0.0.1:18081/api/iam/login || true
+      - name: Run real REST authorization tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -a
+          . "$PROD_RUNTIME_ENV_FILE"
+          set +a
+          export EDUSECURE_TEST_REST_BASE=http://127.0.0.1:18082/api
+          export EDUSECURE_TEST_REST_HOST=www.edusecure.tech
+          python3 tests/rest_security_wildfly.py
+          python3 tests/verify_elytron_process_env.py
 
-      - name: Show isolated container status
+      - name: Diagnostics on failure (no environment dump)
+        if: failure()
+        run: |
+          if [ -n "${PROD_RUNTIME_ENV_FILE:-}" ] && [ -f "$PROD_RUNTIME_ENV_FILE" ]; then
+            docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml ps -a || true
+          fi
+          python3 - <<'PYLOG'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          envpath = os.environ.get("PROD_RUNTIME_ENV_FILE")
+          if not envpath or not Path(envpath).is_file():
+              print("Runtime configuration not generated; diagnostics skipped.")
+              raise SystemExit(0)
+          envfile = Path(envpath)
+
+          secrets = []
+          if envfile.exists():
+              for line in envfile.read_text().splitlines():
+                  name, sep, value = line.partition("=")
+                  if sep and value and ("PASSWORD" in name or "KEY" in name):
+                      secrets.append(value)
+
+          cmd = [
+              "docker", "compose",
+              "--env-file", str(envfile),
+              "-p", "edusecure-prod-runtime-ci",
+              "-f", "deployment/docker/compose.prod-runtime-ci.yaml",
+              "logs", "--no-color", "--tail=300", "api", "iam"
+          ]
+
+          result = subprocess.run(
+              cmd, capture_output=True, text=True
+          )
+
+          logs = result.stdout + result.stderr
+
+          for secret in sorted(secrets, key=len, reverse=True):
+              logs = logs.replace(secret, "[REDACTED]")
+
+          print("=== WILDFLY ERROR DIAGNOSTICS ===")
+
+          for line in logs.splitlines():
+              if any(word in line for word in (
+                  "ERROR", "Exception", "Caused by:",
+                  "WFLY", "SQLException", "NoClassDefFoundError",
+                  "ClassNotFoundException", "PSQLException"
+              )):
+                  print(line)
+          PYLOG
+      - name: Remove disposable CI containers and volumes
         if: always()
         run: |
-          docker compose -p edusecure-rest-ci \
-            -f deployment/docker/compose.yaml \
-            -f deployment/docker/compose.rest-ci.yaml \
-            ps
-
-      - name: Remove isolated containers and volumes
-        if: always()
-        run: |
-          docker compose -p edusecure-rest-ci \
-            -f deployment/docker/compose.yaml \
-            -f deployment/docker/compose.rest-ci.yaml \
-            down -v --remove-orphans
+          if [ -n "${PROD_RUNTIME_ENV_FILE:-}" ] && [ -f "$PROD_RUNTIME_ENV_FILE" ]; then
+            docker compose --env-file "$PROD_RUNTIME_ENV_FILE" -p edusecure-prod-runtime-ci -f deployment/docker/compose.prod-runtime-ci.yaml down -v --remove-orphans || true
+          fi
+          rm -f "$RUNNER_TEMP/edusecure-prod-runtime.env"
+          sudo rm -rf -- "$RUNNER_TEMP/edusecure-elytron-ci"
+          sudo rm -rf -- "$RUNNER_TEMP/edusecure-internal-tls"
