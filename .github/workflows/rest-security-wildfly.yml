@@ -219,6 +219,15 @@ jobs:
           echo "PWA reverse proxy unavailable"
           exit 1
 
+
+      - name: Verify effective DEV PROD configuration policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/verify_environment_properties.py
+          bash tests/verify_wildfly_profiles.sh
+
+
       - name: Run real REST authorization tests
         shell: bash
         run: |

@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+. /opt/jboss/require-prod-profile.sh
+
 # Non-confidential production configuration.
 for name in EDUSECURE_PASETO_PUBLIC_KEY \
             EDUSECURE_AUDIT_JDBC_URL \
@@ -84,4 +86,6 @@ if [ ! -s /run/tls/iam-ca.pem ] || [ ! -r /run/tls/iam-ca.pem ]; then
     exit 2
 fi
 
-exec /opt/jboss/api-entrypoint.sh
+exec "${JBOSS_HOME}/bin/standalone.sh" \
+    -b 0.0.0.0 \
+    -P "$PROD_PROPERTIES"

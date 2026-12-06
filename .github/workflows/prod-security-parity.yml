@@ -145,6 +145,11 @@ jobs:
           python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
           docker build -f deployment/docker/prod/api.Dockerfile -t edusecure-prod-runtime-ci:test .
           docker build -f deployment/docker/prod/iam.Dockerfile -t edusecure-iam-runtime-ci:test .
+      - name: Reject unsafe production profiles
+        shell: bash
+        run: |
+          bash tests/verify_prod_profile_rejections.sh
+
       - name: Build PWA reverse proxy image
         run: docker build -f deployment/docker/prod/web-split-ci.Dockerfile -t edusecure-pwa-proxy-ci:test .
 
@@ -328,6 +333,15 @@ jobs:
           done
           echo "PWA reverse proxy unavailable"
           exit 1
+
+
+      - name: Verify effective DEV PROD configuration policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/verify_environment_properties.py
+          bash tests/verify_wildfly_profiles.sh
+
 
       - name: Test datasource, IAM, REST permissions, persistence, restart and HMAC
         shell: bash

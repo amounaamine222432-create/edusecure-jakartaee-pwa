@@ -17,7 +17,11 @@ public class AuditRuntime {
     private DocumentService documents;
     @PostConstruct
     void initialize() {
-        String mode=System.getenv().getOrDefault("EDUSECURE_STORAGE","memory");
+        String mode=tn.supcom.edusecure.common.RuntimeConfiguration.resolve(
+            "edusecure.storage",
+            "EDUSECURE_STORAGE",
+            "memory"
+        );
         String secret=SecretProvider.optional("audit-hmac-key", "EDUSECURE_AUDIT_KEY");
         byte[] key;
         if(secret!=null) key=Base64.getDecoder().decode(secret);
