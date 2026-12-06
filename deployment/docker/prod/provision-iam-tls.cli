@@ -17,6 +17,17 @@ end-if
 /subsystem=undertow/server=default-server/https-listener=https:write-attribute(name=ssl-context,value=EduSecureIamSSC)
 
 
+# IAM exposes REST over HTTPS only.
+# Remove unused remote EJB and HTTP remoting dependencies.
+
+if (outcome == success) of /subsystem=ejb3/service=remote:read-resource
+    /subsystem=ejb3/service=remote:remove
+end-if
+
+if (outcome == success) of /subsystem=remoting/http-connector=http-remoting-connector:read-resource
+    /subsystem=remoting/http-connector=http-remoting-connector:remove
+end-if
+
 if (outcome == success) of /subsystem=undertow/server=default-server/http-listener=default:read-resource
     /subsystem=undertow/server=default-server/http-listener=default:remove
 end-if
