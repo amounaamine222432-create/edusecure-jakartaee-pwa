@@ -82,6 +82,8 @@ do
     expect_rejection missing-profile \
         --tmpfs /opt/edusecure/profiles
 
+    rm -f -- "$LAB/tampered.properties"
+
     cp deployment/wildfly/prod/edusecure-prod.properties \
         "$LAB/tampered.properties"
 
