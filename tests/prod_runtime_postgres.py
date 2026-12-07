@@ -85,6 +85,189 @@ def main():
     assert new_doc == old_doc, 'Document changed on API restart'
     assert new_events[:len(old_events)] == old_events, 'Existing audit prefix changed after API restart'
     verify_chain(new_events)
+
+    # The existing test verified integrity but not audit coverage.
+    delta = new_events[len(old_events):]
+
+    successful_verifications = [
+        event for event in delta
+        if event["action"] == "DOCUMENT_VERIFY"
+        and event["resource_id"] == document_id
+        and event["outcome"] == "SUCCESS"
+    ]
+
+    assert len(successful_verifications) == 1, (
+        "Expected exactly one successful verification audit"
+    )
+
+    successful_issuances = [
+        event for event in new_events
+        if event["action"] == "DOCUMENT_ISSUE"
+        and event["resource_id"] == document_id
+        and event["outcome"] == "SUCCESS"
+    ]
+
+    assert len(successful_issuances) == 1, (
+        "Missing or duplicated transactional issuance audit"
+    )
+
+    assert len(delta) == 1, (
+        "Unexpected number of verification audit events"
+    )
+
+    print("DOCUMENT_VERIFY_AUDIT_COVERAGE_PASS")
+    print("DOCUMENT_ISSUE_NO_DUPLICATE_AUDIT_PASS")
+
+    previous_events = new_events
+
+    scenarios = [
+        (
+            "Modified document",
+            {
+                "documentId": document_id,
+                "contentBase64": base64.b64encode(
+                    b"Modified synthetic document"
+                ).decode()
+            },
+            200,
+            "INVALID"
+        ),
+        (
+            "Unknown document",
+            {
+                "documentId": str(uuid.uuid4()),
+                "contentBase64": content
+            },
+            404,
+            "NOT_FOUND"
+        ),
+        (
+            "Malformed verification",
+            {},
+            400,
+            "FAILURE"
+        )
+    ]
+
+    for label, payload, expected, outcome in scenarios:
+
+        status, response = request(
+            "POST",
+            "/documents/verify",
+            payload,
+            token=issuer
+        )
+
+        expect(label, expected, status)
+
+        if outcome == "INVALID":
+            assert response.get("valid") is False
+
+        current_doc, current_events = snapshot(document_id)
+
+        assert current_doc == old_doc
+
+        assert current_events[:len(previous_events)] == previous_events
+
+        delta = current_events[len(previous_events):]
+
+        assert len(delta) == 1, (
+            label + ": missing or duplicated audit event"
+        )
+
+        event = delta[0]
+
+        assert event["action"] == "DOCUMENT_VERIFY"
+
+        assert event["outcome"] == outcome, (
+            label + ": incorrect audit outcome"
+        )
+
+        verify_chain(current_events)
+
+        previous_events = current_events
+
+        print("PASS: " + label + " audit coverage")
+
+    print("DOCUMENT_AUDIT_MULTI_EVENT_COVERAGE_PASS")
+
+    # Explicitly test requests rejected before JAX-RS.
+
+    denial_scenarios = [
+        (
+            "Missing issuance token",
+            "/documents",
+            {"filename": "denied.pdf", "contentBase64": content},
+            None,
+            401,
+            "DOCUMENT_ISSUE"
+        ),
+        (
+            "Missing verification token",
+            "/documents/verify",
+            {"documentId": document_id, "contentBase64": content},
+            None,
+            401,
+            "DOCUMENT_VERIFY"
+        ),
+        (
+            "Malformed verification token",
+            "/documents/verify",
+            {"documentId": document_id, "contentBase64": content},
+            "invalid-token",
+            401,
+            "DOCUMENT_VERIFY"
+        ),
+        (
+            "Admin issuance forbidden",
+            "/documents",
+            {"filename": "denied.pdf", "contentBase64": content},
+            admin,
+            403,
+            "DOCUMENT_ISSUE"
+        )
+    ]
+
+    for label, path, payload, token, expected, action in denial_scenarios:
+
+        status, _ = request(
+            "POST", path, payload, token=token
+        )
+
+        expect(label, expected, status)
+
+        current_doc, current_events = snapshot(document_id)
+
+        assert current_doc == old_doc
+
+        assert current_events[:len(previous_events)] == previous_events
+
+        delta = current_events[len(previous_events):]
+
+        assert len(delta) == 1, (
+            label + ": missing or duplicated denial audit"
+        )
+
+        event = delta[0]
+
+        assert event["action"] == action
+        assert event["outcome"] == "DENIED"
+        assert event["resource_id"] is None
+
+        if expected == 401:
+            assert event["actor"] == "anonymous"
+        else:
+            assert event["actor"] != "anonymous"
+
+        verify_chain(current_events)
+
+        previous_events = current_events
+
+        print("PASS: " + label + " audit")
+
+    print("JASPI_DOCUMENT_DENIAL_AUDIT_PASS")
+
+
     print('PROD_RUNTIME_POSTGRES_PERSISTENCE_PASS')
 
 
