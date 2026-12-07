@@ -54,9 +54,27 @@ COPY --chown=0:0 --chmod=0555 deployment/docker/prod/require-prod-profile.sh /op
 
 RUN sha256sum /opt/edusecure/profiles/edusecure-prod.properties > /opt/edusecure/profiles/prod.sha256 \
     && chmod 0444 /opt/edusecure/profiles/prod.sha256 \
-    && chmod 0555 /opt/edusecure/profiles
+    && chmod 0555 /opt/edusecure /opt/edusecure/profiles
 
 USER 1000
+
+# Validate immutable production profile as runtime user.
+RUN test "$(id -u)" = "1000" \
+    && test -x /opt/edusecure \
+    && test -x /opt/edusecure/profiles \
+    && test ! -w /opt/edusecure \
+    && test ! -w /opt/edusecure/profiles \
+    && test -f /opt/edusecure/profiles/edusecure-prod.properties \
+    && test -r /opt/edusecure/profiles/edusecure-prod.properties \
+    && test ! -w /opt/edusecure/profiles/edusecure-prod.properties \
+    && test ! -L /opt/edusecure/profiles/edusecure-prod.properties \
+    && test ! -w /opt/edusecure/profiles/prod.sha256 \
+    && sha256sum --check --status /opt/edusecure/profiles/prod.sha256 \
+    && EDUSECURE_ENVIRONMENT=prod \
+       EDUSECURE_SECRET_MODE=elytron \
+       EDUSECURE_STORAGE=postgres \
+       /bin/sh /opt/jboss/require-prod-profile.sh
+
 
 EXPOSE 8443
 
