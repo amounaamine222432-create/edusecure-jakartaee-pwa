@@ -1,0 +1,134 @@
+name: EduSecure - Publish PROD Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: 'Successful CI run ID for the current main commit'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+  packages: write
+
+concurrency:
+  group: edusecure-prod-image-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify CI and publish immutable PROD images
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout approved main
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Ensure CI run is successful main push for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Invalid CI run ID'; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}" > /tmp/ci-run.json
+          jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .repository.full_name == $repo and
+            .head_sha == $sha and
+            .head_branch == "main" and
+            .event == "push" and
+            .status == "completed" and
+            .conclusion == "success" and
+            .path == ".github/workflows/ci.yml"
+          ' /tmp/ci-run.json
+
+      - name: Download only artifacts from approved CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/api artifacts/iam artifacts/pwa
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-api-war -D artifacts/api
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-iam-war -D artifacts/iam
+          gh run download "$CI_RUN_ID" -R "$GITHUB_REPOSITORY" -n edusecure-pwa-war -D artifacts/pwa
+          test -f artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war
+          test -f artifacts/iam/edusecure-iam-1.0.0-SNAPSHOT.war
+          test -f artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
+
+      - name: Verify API, IAM and PWA WAR SLSA attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh attestation verify artifacts/api/edusecure-api-1.0.0-SNAPSHOT.war \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --source-digest "$GITHUB_SHA"
+          gh attestation verify artifacts/iam/edusecure-iam-1.0.0-SNAPSHOT.war \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --source-digest "$GITHUB_SHA"
+          gh attestation verify artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --source-digest "$GITHUB_SHA"
+
+          python3 tests/verify_pwa_war.py artifacts/pwa/edusecure-pwa-1.0.0-SNAPSHOT.war
+          sha256sum artifacts/api/*.war artifacts/iam/*.war artifacts/pwa/*.war
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push API image
+        id: api
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/docker/prod/api.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/edusecure-api:${{ github.sha }}
+          provenance: true
+
+      - name: Build and push IAM image
+        id: iam
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/docker/prod/iam.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/edusecure-iam:${{ github.sha }}
+          provenance: true
+
+      - name: Build and push reverse proxy image
+        id: web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/docker/prod/web-split.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/edusecure-web:${{ github.sha }}
+          provenance: true
+
+
+      - name: Publication summary
+        shell: bash
+        run: |
+          echo "PROD_IMAGES_PUBLISHED"
+          echo "SOURCE_COMMIT=$GITHUB_SHA"
+          echo "AZURE_DEPLOYMENT_NOT_EXECUTED"
