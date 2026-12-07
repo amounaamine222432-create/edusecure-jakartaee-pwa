@@ -16,4 +16,19 @@
 
     <name>EduSecure - edusecure-fingerprint</name>
 
+    <dependencies>
+        <dependency>
+            <groupId>tn.supcom.edusecure</groupId>
+            <artifactId>edusecure-watermark</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
 </project>

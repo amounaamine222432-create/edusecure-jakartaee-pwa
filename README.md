@@ -980,7 +980,12 @@ Une premiere infrastructure EduSecure est implementee et testee :
 - Pipeline CI/CD GitHub Actions avec controles de securite.
 - Sauvegarde et rollback DEV en cas de deploiement defaillant.
 - 13 tests Maven reussis.
+- Moteurs PDF isoles de watermarking commun et de fingerprinting individuel,
+  avec validation structurelle et tests synthetiques.
 
-Les fonctionnalites avancees de chiffrement, de steganographie, de watermarking et de fingerprinting restent des objectifs de developpement.
+Le chiffrement dispose d'un socle applicatif et les moteurs de watermarking et
+fingerprinting sont testes isolement. Leur integration au service de
+publication, au registre PostgreSQL et a la PWA, ainsi que la steganographie,
+restent des objectifs de developpement.
 
 Documentation technique : [Deploiement securise DEV](deployment/wildfly/SECURITY-DEV.md).
