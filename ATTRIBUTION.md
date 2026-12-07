@@ -4,8 +4,8 @@
 > **Établissement :** SUP'COM — Groupe 6 — Année universitaire 2026–2027  
 > **Encadrant :** Dr. Ing. Mohamed-Bécha KAANICHE  
 > **Version :** 3.0 — Projet de mise à jour soumis à validation du trinôme  
-> **Dernière mise à jour :** 1er décembre 2026  
-> **Portée :** phases d'analyse/conception et état technique d'intégration SecDevOps au 01/12/2026
+> **Dernière mise à jour :** 7 décembre 2026
+> **Portée :** phases d'analyse/conception et état technique d'intégration au 07/12/2026
 
 ## 1. Objet et principes d'attribution
 
@@ -23,7 +23,7 @@ Une attribution de responsabilité n'est **pas** une affirmation d'auteur exclus
 | Membre | Contact | Périmètre principal actuel |
 |---|---|---|
 | **OUNI Mouhamed Amine** | `mouhamedamine.ouni@supcom.ucar.tn` | Infrastructure Azure/Docker, Java 25/WildFly 42, configuration de domaines locaux, CI/CD, verification & enforcement, mise à jour/rollback, HTTPS/TLS et preuves d'audit. |
-| **BEN FADHEL Zayd** | Adresse à confirmer avec l'intéressé | IAM, séparation des API, gestion des identités et rôles, Argon2id sécurisé, contrôles d'accès et tests IAM ; coordination des services FRP existants. |
+| **BEN FADHEL Zayd** | Adresse à confirmer avec l'intéressé | IAM, séparation des API, gestion des identités et rôles, Argon2id sécurisé, contrôles d'accès et tests IAM ; moteurs PDF de watermarking et fingerprinting ; coordination des services FRP existants. |
 | **EZZINE Montassar** | Adresse à confirmer avec l'intéressé | Journal d'audit intègre et traçable, gestion des erreurs REST, persistance PostgreSQL, tests associés. |
 
 **Responsabilités partagées :** revue de sécurité, STRIDE/SQUARE, cohérence métier, intégration, revue de code, conformité des tests, préparation de la démonstration, validation des documents et respect de l'intégrité académique.
@@ -36,7 +36,7 @@ Les attributions des premiers livrables décrivaient notamment :
 - **Zayd :** exigences fonctionnelles et de sécurité, démarche SQUARE, études de watermarking/fingerprinting, critères de vérification et analyse des risques.
 - **Montassar :** étude de la stéganographie LSB/PNG, extraction côté navigateur, surfaces d'attaque, STRIDE et scénarios de tests.
 
-Ces contributions **historiques** ne doivent pas être confondues avec la répartition actuelle des implémentations. Les modules avancés de watermarking, fingerprinting et stéganographie ne sont pas déclarés livrés ici.
+Ces contributions **historiques** ne doivent pas être confondues avec la répartition actuelle des implémentations. Les moteurs isolés de watermarking et fingerprinting disposent désormais de tests locaux ; leur intégration publication/registre reste à valider. La stéganographie n'est pas déclarée livrée ici.
 
 ## 3. Suivi détaillé — OUNI Mouhamed Amine (SecDevOps)
 
@@ -69,6 +69,14 @@ Ces contributions **historiques** ne doivent pas être confondues avec la répar
 Périmètre attribué : séparation de l'API métier et de l'API IAM, gestion des comptes et rôles, hachage des mots de passe avec **Argon2id** selon une configuration sûre, contrôle des autorisations et protections anti-IDOR/BOLA. Les mécanismes de jetons et leur validation doivent être documentés dans les livrables IAM. **État de livraison : à confirmer avec les tests et commits de Zayd.**
 
 Argon2id doit être évalué avec paramètres de mémoire/temps/parallélisme justifiés, sel aléatoire par mot de passe, vérification sûre, politique de secrets et tests de résistance adaptés ; la présence de la dépendance seule ne suffit pas à valider la sécurité.
+
+Le 7 décembre 2026, les modules PDF isolés ont été complétés avec validation
+structurelle (10 MiB, 100 pages), watermark commun configurable, fingerprint
+aléatoire de 128 bits authentifié par HMAC-SHA-256, extraction, trois verdicts
+et tests synthétiques. La preuve locale est un `mvn clean verify` Java 25
+réussi. Le registre PostgreSQL, les routes REST, les contrôles de propriété, la
+PWA et les campagnes de robustesse restent des livrables d'intégration ; aucun
+succès global des phases 14 ou 16 n'est revendiqué.
 
 ### 4.2 EZZINE Montassar — audit et persistance
 
@@ -122,6 +130,7 @@ Les formulations de prompts dans les versions précédentes étaient des **synth
 | 11/11/2026 | 1.0 | Attribution initiale et engagements d'intégrité académique. |
 | 15/11/2026 | 2.0 | Harmonisation des phases 1 et 2, déclaration IA et suivi des livrables. |
 | 01/12/2026 | 3.0 — projet | Actualisation des lots SecDevOps, IAM et audit/persistance ; séparation entre preuves acquises et éléments restant à valider ; rectification de l'adresse universitaire d'Amine. |
+| 07/12/2026 | 3.0 — projet | Ajout de la preuve isolée des moteurs PDF de watermarking et fingerprinting, sans déclarer l'intégration terminée. |
 
 ---
 

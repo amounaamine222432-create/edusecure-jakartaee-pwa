@@ -8,6 +8,8 @@ l'API REST et du stockage :
 - chiffrement authentifié AES-256-GCM des documents ;
 - encapsulation d'une clé AES par RSA-OAEP SHA-256 / MGF1-SHA-256 ;
 - signature et vérification Ed25519 d'une preuve d'émission ;
+- signature puis chiffrement d'objets Java applicatifs avec `SignedObject` et
+  `SealedObject` ;
 - canonicalisation JSON JCS conforme à la RFC 8785 ;
 - résolution des clés par identifiant versionné `kid` ;
 - enveloppes persistables qui ne contiennent aucune clé secrète.
@@ -122,6 +124,34 @@ La preuve Ed25519 complète la vérification SHA-256 historique :
 
 Ces deux notions ne doivent pas être présentées comme équivalentes.
 
+### 4.1 Objets Java signés et scellés
+
+`JavaObjectCryptographyService` fournit le flux demandé fondé sur les API JCA
+natives :
+
+```text
+Serializable -> SignedObject (Ed25519)
+             -> SealedObject (AES-256-GCM)
+             -> SignedSealedEnvelope
+```
+
+`protect` signe d'abord la valeur applicative, puis chiffre le `SignedObject`.
+`recover` déchiffre le `SealedObject`, vérifie la signature Ed25519 et ne
+désérialise le contenu du `SignedObject` qu'après une vérification réussie. Le
+type applicatif attendu est obligatoire afin d'empêcher la confusion de types.
+
+`SignedSealedEnvelope` conserve la version, les algorithmes, les `kid`, le
+nonce GCM et le `SealedObject`. Sa version, ses algorithmes et ses identifiants
+de clés sont couverts par l'AAD AES-GCM ; leur modification provoque donc un
+échec fermé. Les nonces sont réservés par `NonceRegistry` comme pour le
+chiffrement documentaire.
+
+Ce format est réservé aux types `Serializable` détenus et versionnés par
+l'application. La sérialisation Java ne doit pas devenir un format d'échange
+générique pour des graphes d'objets arbitraires provenant de sources non
+fiables. Pour les API publiques et l'interopérabilité, les enveloppes JSON JCS
+et les formats documentaires explicites restent préférables.
+
 ## 5. Canonicalisation JCS RFC 8785
 
 Le module utilise
@@ -228,9 +258,9 @@ docker run --rm \
   mvn --batch-mode --no-transfer-progress -f backend/pom.xml clean verify
 ```
 
-Résultat vérifié le 23 novembre 2026 : `BUILD SUCCESS`, 31 tests, 0 échec,
-0 erreur et 0 test ignoré. Ce total comprend 13 tests historiques et 18 tests
-cryptographiques nouveaux.
+Résultat vérifié le 2 décembre 2026 : `BUILD SUCCESS`, 53 tests, 0 échec,
+0 erreur et 0 test ignoré. Ce total comprend 25 tests cryptographiques, dont
+7 consacrés au flux `SignedObject` / `SealedObject`.
 
 ## 9. Limites connues avant production
 
@@ -239,6 +269,8 @@ cryptographiques nouveaux.
 - le contenu documentaire n'est pas encore persisté par l'application ;
 - aucune migration/réencapsulation en masse n'est implémentée ;
 - aucun endpoint de récupération d'une preuve signée n'est ajouté ;
+- les objets signés/scellés reposent sur la sérialisation Java et sont donc
+  limités aux types applicatifs explicitement maîtrisés ;
 - la supervision, les quotas cryptographiques et la révocation de destinataire
   restent à intégrer avec l'identité et le stockage futurs ;
 - l'utilisation de clés AES non extractibles en HSM nécessitera un adaptateur
